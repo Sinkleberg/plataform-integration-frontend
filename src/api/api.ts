@@ -1,0 +1,43 @@
+// src/api/api.ts
+import axios from 'axios';
+import { useAuthStore } from '../store/authStore';
+
+// Decisão 3A: URL do backend lida do .env — nunca hardcoded
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+export const api = axios.create({
+  baseURL: BASE_URL,
+});
+
+// Injeta o token JWT no header de toda requisição autenticada
+api.interceptors.request.use((config) => {
+  const token = useAuthStore.getState().token;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Decisão 1B: captura novo token do header Authorization quando o servidor o emite
+// Decisão 5A: guard clause — não redireciona se já estiver sem sessão (evita loop)
+api.interceptors.response.use(
+  (response) => {
+    const newToken = response.headers['authorization']?.replace('Bearer ', '');
+    if (newToken) {
+      useAuthStore.setState({ token: newToken });
+      localStorage.setItem('jwt_token', newToken);
+    }
+    return response;
+  },
+  (error) => {
+    const isUnauthenticated = error.response?.status === 401;
+    const hasSession = !!useAuthStore.getState().token;
+
+    // Só faz logout e redireciona se havia uma sessão ativa (evita loop na tela de login)
+    if (isUnauthenticated && hasSession) {
+      useAuthStore.getState().logout();
+      window.location.href = '/';
+    }
+    return Promise.reject(error);
+  }
+);

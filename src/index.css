@@ -1,0 +1,11 @@
+/* src/index.css */
+@import "tailwindcss";
+
+/* Injeta no Tailwind v4 o suporte para alternar o tema via classe .dark no HTML */
+@variant dark (&:where(.dark, .dark *));
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  /* Removemos o background-color estático daqui para que as classes utilitárias funcionem */
+}
