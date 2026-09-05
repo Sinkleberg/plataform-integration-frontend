@@ -59,6 +59,32 @@ export function Integrations() {
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [editingIntegrationId, setEditingIntegrationId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('status');
+    if (status === 'oauth_success') {
+      alert('Conexão OAuth 2.0 autorizada e token salvo com sucesso!');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (status === 'oauth_error') {
+      alert('Falha na autorização OAuth 2.0 com o servidor externo.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
+  const handleOAuthConnect = async (integrationId: string) => {
+    try {
+      const res = await api.get(`/api/v1/integrations/${integrationId}/oauth/authorize`);
+      if (res.data?.url) {
+        window.location.href = res.data.url;
+      } else {
+        alert('Não foi possível obter a URL de autorização OAuth.');
+      }
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string } } };
+      alert(apiErr.response?.data?.error || 'Erro ao iniciar fluxo OAuth 2.0');
+    }
+  };
+
   /**
    * Busca as conexões de saída cadastradas na API do Rails.
    * 
@@ -450,6 +476,14 @@ export function Integrations() {
                     </button>
                     {user?.role === 'master_admin' && (
                       <>
+                        {(item.system_type === 'salesforce' || item.system_type === 'sap') && (
+                          <button 
+                            onClick={() => handleOAuthConnect(item.id)}
+                            className="text-[11px] px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 dark:text-indigo-400 font-semibold rounded border border-indigo-100 dark:border-indigo-900/50 cursor-pointer flex items-center gap-1 transition-colors"
+                          >
+                            Conectar OAuth 2.0
+                          </button>
+                        )}
                         <button 
                           onClick={() => handleStartEdit(item)}
                           className="text-[11px] px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/20 dark:hover:bg-blue-950/40 dark:text-blue-400 font-semibold rounded border border-blue-100 dark:border-blue-900/50 cursor-pointer flex items-center gap-1 transition-colors"
