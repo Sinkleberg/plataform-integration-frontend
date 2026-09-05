@@ -11,10 +11,13 @@ export const api = axios.create({
   baseURL: getCleanBaseUrl(),
 });
 
-// Injeta token JWT e corrige rotas duplicadas /api/v1/api/v1 automaticamente
+// Injeta token JWT e garante a sanitização de baseURL e url em tempo de execução
 api.interceptors.request.use((config) => {
-  if (config.url) {
-    config.url = config.url.replace(/\/api\/v1\/api\/v1/g, '/api/v1');
+  if (config.baseURL) {
+    config.baseURL = config.baseURL.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
+  }
+  if (config.url?.startsWith('/api/v1/api/v1')) {
+    config.url = config.url.replace(/^\/api\/v1/, '');
   }
   const token = useAuthStore.getState().token;
   if (token) {
