@@ -249,7 +249,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                     onClick={() => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
                       const cleanUrl = baseUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-                      window.location.href = `${cleanUrl}/api/v1/auth/google_oauth2/callback`;
+                      window.location.href = `${cleanUrl}/api/v1/auth/google_oauth2`;
                     }}
                     className="flex items-center justify-center gap-2 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-200 font-semibold p-2.5 rounded-lg text-xs transition-all border border-slate-200 dark:border-gray-700 cursor-pointer"
                   >
@@ -267,7 +267,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                     onClick={() => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
                       const cleanUrl = baseUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-                      window.location.href = `${cleanUrl}/api/v1/auth/github/callback`;
+                      window.location.href = `${cleanUrl}/api/v1/auth/github`;
                     }}
                     className="flex items-center justify-center gap-2 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-200 font-semibold p-2.5 rounded-lg text-xs transition-all border border-slate-200 dark:border-gray-700 cursor-pointer"
                   >

@@ -48,7 +48,7 @@ interface SavedIntegration {
 export function Integrations() {
   const { activeProjectId, user } = useAuthStore();
   const [selectedType, setSelectedType] = useState<'salesforce' | 'sap' | 'webhook'>('webhook');
-  const [sfAuthStrategy, setSfAuthStrategy] = useState<'refresh_token' | 'username_password'>('refresh_token');
+  const [sfAuthStrategy, setSfAuthStrategy] = useState<'oauth_webflow' | 'refresh_token' | 'username_password'>('oauth_webflow');
   const [sapType, setSapType] = useState<'odata' | 'rfc'>('odata');
   const { register, handleSubmit, reset } = useForm<IntegrationForm>();
 
@@ -292,27 +292,35 @@ export function Integrations() {
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-blue-500">Esteira OAuth2 Salesforce</h3>
                 <div className="flex flex-wrap gap-4 text-xs">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-gray-400">
-                    <input type="radio" checked={sfAuthStrategy === 'refresh_token'} onChange={() => setSfAuthStrategy('refresh_token')} /> App Client Scope (Refresh Token)
+                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-gray-400 font-bold text-blue-600 dark:text-blue-400">
+                    <input type="radio" checked={sfAuthStrategy === 'oauth_webflow'} onChange={() => setSfAuthStrategy('oauth_webflow')} /> OAuth 2.0 Web Flow (Recomendado)
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-gray-400">
-                    <input type="radio" checked={sfAuthStrategy === 'username_password'} onChange={() => setSfAuthStrategy('username_password')} /> User Scope Nominal
+                    <input type="radio" checked={sfAuthStrategy === 'refresh_token'} onChange={() => setSfAuthStrategy('refresh_token')} /> Refresh Token Manual
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-gray-400">
+                    <input type="radio" checked={sfAuthStrategy === 'username_password'} onChange={() => setSfAuthStrategy('username_password')} /> User/Password
                   </label>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Instance URL</label>
+                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Instance URL (Salesforce Domain)</label>
                   <input {...register('instance_url')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" placeholder="https://sua-empresa.my.salesforce.com" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client ID</label>
+                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client ID (Consumer Key)</label>
                   <input {...register('client_id')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client Secret</label>
+                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client Secret (Consumer Secret)</label>
                   <input {...register('client_secret')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
                 </div>
+                {sfAuthStrategy === 'oauth_webflow' && (
+                  <div className="md:col-span-3 p-3 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/50 rounded-lg text-xs text-blue-700 dark:text-blue-300">
+                    💡 <strong>Fluxo OAuth 2.0 Automático:</strong> Após salvar as credenciais acima, clique em <strong>"Conectar OAuth 2.0"</strong> no card da conexão para efetuar o login e autorização na tela do Salesforce.
+                  </div>
+                )}
                 {sfAuthStrategy === 'refresh_token' ? (
                   <div className="md:col-span-3">
                     <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Refresh Token (Persistente)</label>
