@@ -2,16 +2,20 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 
-// Decisão 3A: URL do backend lida do .env com sanitização automática para evitar duplicação de /api/v1
-const rawUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-const BASE_URL = rawUrl.replace(/\/api\/v1\/?$/, '');
+const getCleanBaseUrl = (): string => {
+  const envUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+  return envUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
+};
 
 export const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: getCleanBaseUrl(),
 });
 
-// Injeta o token JWT no header de toda requisição autenticada
+// Injeta token JWT e corrige rotas duplicadas /api/v1/api/v1 automaticamente
 api.interceptors.request.use((config) => {
+  if (config.url) {
+    config.url = config.url.replace(/\/api\/v1\/api\/v1/g, '/api/v1');
+  }
   const token = useAuthStore.getState().token;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
