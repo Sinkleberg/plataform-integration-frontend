@@ -2,8 +2,9 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 
-// Decisão 3A: URL do backend lida do .env — nunca hardcoded
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+// Decisão 3A: URL do backend lida do .env com sanitização automática para evitar duplicação de /api/v1
+const rawUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const BASE_URL = rawUrl.replace(/\/api\/v1\/?$/, '');
 
 export const api = axios.create({
   baseURL: BASE_URL,
