@@ -2,23 +2,15 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 
-const getCleanBaseUrl = (): string => {
-  const envUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-  return envUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-};
+// Decisão 3A: URL do backend lida do .env — nunca hardcoded
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 export const api = axios.create({
-  baseURL: getCleanBaseUrl(),
+  baseURL: BASE_URL,
 });
 
-// Injeta token JWT e garante a sanitização de baseURL e url em tempo de execução
+// Injeta o token JWT no header de toda requisição autenticada
 api.interceptors.request.use((config) => {
-  if (config.baseURL) {
-    config.baseURL = config.baseURL.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-  }
-  if (config.url?.startsWith('/api/v1/api/v1')) {
-    config.url = config.url.replace(/^\/api\/v1/, '');
-  }
   const token = useAuthStore.getState().token;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;

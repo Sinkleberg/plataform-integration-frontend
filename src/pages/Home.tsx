@@ -29,9 +29,9 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
     try {
       const response = await api.post('/api/v1/auth/login', { user: { email, password } });
 
-      // Decisão 1B: token JWT vem exclusivamente no header Authorization
+      // Token JWT lido do header Authorization ou do body da resposta
       const authHeader = response.headers['authorization'] ?? response.headers['Authorization'];
-      const token = authHeader?.replace('Bearer ', '');
+      const token = authHeader?.replace('Bearer ', '') || response.data?.token;
 
       // Decisão 5A: guard clause — evita guardar sessão inválida e loop de redirect
       if (!token) {
