@@ -69,6 +69,9 @@ test('renderiza as conexões de saída e permite filtrá-las pelo projeto ativo'
 });
 
 test('simula o teste de handshake de uma conexão de saída', async () => {
+  vi.mocked(api.post).mockResolvedValue({ 
+    data: { success: true, message: 'Handshake verificado com sucesso!', latency_ms: 45, tested_at: new Date().toISOString() } 
+  });
   render(<Integrations />);
 
   await waitFor(() => {
@@ -81,10 +84,11 @@ test('simula o teste de handshake de uma conexão de saída', async () => {
   // Executa teste no primeiro item
   fireEvent.click(testButtons[0]);
 
-  // Aguarda simulação de timeout de handshake
+  // Aguarda chamada real da API e abertura do modal customizado da aplicação
   await waitFor(() => {
-    expect(window.alert).toHaveBeenCalledWith('Handshake de comunicação verificado com sucesso! Canal ativo.');
-  }, { timeout: 2000 });
+    expect(api.post).toHaveBeenCalledWith('/api/v1/integrations/conn_1/test');
+    expect(screen.getByText('Canal Conectado com Sucesso')).toBeInTheDocument();
+  });
 });
 
 test('permite excluir uma conexão de saída', async () => {
@@ -98,9 +102,12 @@ test('permite excluir uma conexão de saída', async () => {
   const deleteButtons = screen.getAllByText('Excluir');
   fireEvent.click(deleteButtons[0]);
 
-  expect(api.delete).toHaveBeenCalledWith('/api/v1/integrations/conn_1');
+  // Modal customizado abre -> clica em Sim, Remover
+  const confirmBtn = screen.getByText('Sim, Remover');
+  fireEvent.click(confirmBtn);
+
   await waitFor(() => {
-    expect(window.alert).toHaveBeenCalledWith('Conexão removida com sucesso!');
+    expect(api.delete).toHaveBeenCalledWith('/api/v1/integrations/conn_1');
   });
 });
 
