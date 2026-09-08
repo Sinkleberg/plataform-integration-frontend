@@ -14,6 +14,7 @@ interface AuthState {
   activeProjectId: string | null;
   onboardingRequired: boolean;
   setAuth: (token: string, user: User, onboardingRequired?: boolean) => void;
+  setUser: (user: User) => void;
   setActiveProject: (projectId: string) => void;
   setOnboardingComplete: () => void;
   logout: () => void;
@@ -40,6 +41,11 @@ export const useAuthStore = create<AuthState>((set) => ({
     // Guardamos apenas o necessário — nunca credenciais sensíveis
     localStorage.setItem('user_data', JSON.stringify({ id: user.id, email: user.email, role: user.role }));
     set({ token, user, onboardingRequired });
+  },
+
+  setUser: (user) => {
+    localStorage.setItem('user_data', JSON.stringify({ id: user.id, email: user.email, role: user.role }));
+    set({ user });
   },
 
   setOnboardingComplete: () => {

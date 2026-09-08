@@ -1,6 +1,7 @@
 // src/App.tsx
 import { useState, useEffect } from 'react';
 import { useAuthStore } from './store/authStore';
+import { api } from './api/api';
 import { Sidebar } from './components/Sidebar';
 import { Projects } from './pages/Projects';
 import { Integrations } from './pages/Integrations';
@@ -15,13 +16,30 @@ import { Dashboard } from './pages/Dashboard';
 import { Sun, Moon } from 'lucide-react';
 
 export default function App() {
-  const { token, user, onboardingRequired } = useAuthStore();
+  const { token, user, onboardingRequired, setUser } = useAuthStore();
   const [view, setView] = useState<string>('projects');
   
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('theme_preference');
     return saved ? saved === 'dark' : true;
   });
+
+  // Carrega / sincroniza o perfil do usuário autenticado
+  useEffect(() => {
+    if (!token) return;
+    api.get('/api/v1/auth/me')
+      .then((res) => {
+        if (res.data?.user) {
+          setUser(res.data.user);
+          if (res.data.user.onboarding_required !== undefined) {
+            useAuthStore.setState({ onboardingRequired: res.data.user.onboarding_required });
+          }
+        }
+      })
+      .catch((err) => {
+        console.error('Erro ao sincronizar perfil do usuário:', err);
+      });
+  }, [token, setUser]);
 
   useEffect(() => {
     const root = window.document.documentElement;

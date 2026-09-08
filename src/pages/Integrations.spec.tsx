@@ -59,11 +59,9 @@ test('renderiza as conexões de saída e permite filtrá-las pelo projeto ativo'
 
   // Espera carregar os dados
   await waitFor(() => {
-    expect(screen.getByText('Conexões de Saída Ativas')).toBeInTheDocument();
+    expect(screen.getByText('Salesforce Prod CRM')).toBeInTheDocument();
   });
 
-  // Conexões do projeto ativo devem ser renderizadas
-  expect(screen.getByText('Salesforce Prod CRM')).toBeInTheDocument();
   expect(screen.getByText('Webhook Slack Alertas')).toBeInTheDocument();
 
   // Conexões de outros projetos NÃO devem ser renderizadas

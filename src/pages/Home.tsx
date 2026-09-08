@@ -10,7 +10,7 @@ interface HomeProps {
 }
 
 export function Home({ darkMode, setDarkMode }: HomeProps) {
-  const { setAuth } = useAuthStore();
+  const { setAuth, setUser } = useAuthStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,16 +23,25 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
     const onboardingRequired = params.get('onboarding_required') === 'true';
 
     if (token) {
-      // Sessão OAuth: o email não vem mais no redirect — user será preenchido
-      // após o onboarding ou via /api/v1/me quando implementado
       setAuth(
         token,
         { id: 0, email: '', role: 'regular' },
         onboardingRequired,
       );
       window.history.replaceState({}, document.title, window.location.pathname);
+
+      // Carrega o perfil real do usuário via API
+      api.get('/api/v1/auth/me')
+        .then((res) => {
+          if (res.data?.user) {
+            setUser(res.data.user);
+          }
+        })
+        .catch((err) => {
+          console.error('Falha ao obter dados do usuário pós-OAuth:', err);
+        });
     }
-  }, [setAuth]);
+  }, [setAuth, setUser]);
 
   const [apiStatus, setApiStatus] = useState<{ success: boolean | null; msg: string }>({
     success: null,
