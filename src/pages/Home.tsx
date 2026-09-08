@@ -2,7 +2,19 @@
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { api } from '@/api/api';
-import { BookOpen, ShieldCheck, Database, Key, Sun, Moon, Server, AlertCircle } from 'lucide-react';
+import { 
+  ShieldCheck, 
+  Sun, 
+  Moon, 
+  Server, 
+  AlertCircle, 
+  Zap, 
+  Lock, 
+  Sliders, 
+  Globe, 
+  CheckCircle2, 
+  Cpu
+} from 'lucide-react';
 
 interface HomeProps {
   darkMode: boolean;
@@ -55,11 +67,9 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
     try {
       const response = await api.post('/api/v1/auth/login', { user: { email, password } });
 
-      // Token JWT lido do header Authorization ou do body da resposta
       const authHeader = response.headers['authorization'] ?? response.headers['Authorization'];
       const token = authHeader?.replace('Bearer ', '') || response.data?.token;
 
-      // Decisão 5A: guard clause — evita guardar sessão inválida e loop de redirect
       if (!token) {
         setLoginError('Servidor não retornou token de autenticação. Contate o suporte.');
         return;
@@ -103,7 +113,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
           </div>
           <div>
             <h1 className="font-extrabold text-sm tracking-wide uppercase">Hub Integration</h1>
-            <p className="text-[10px] text-slate-500 dark:text-gray-400 font-mono">Fase 1 Core Gateway</p>
+            <p className="text-[10px] text-slate-500 dark:text-gray-400 font-mono">Enterprise Integration Gateway</p>
           </div>
         </div>
 
@@ -113,7 +123,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
             className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 dark:bg-gray-900 dark:hover:bg-gray-800 border border-slate-200 dark:border-gray-700 px-3 py-1.5 rounded-lg transition-all text-slate-700 dark:text-gray-300 font-medium cursor-pointer"
           >
             <Server size={14} className="text-blue-500" />
-            Ping Backend
+            Status do Gateway
           </button>
 
           <button
@@ -126,45 +136,122 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
         </div>
       </header>
 
-      {/* Conteúdo */}
+      {/* Grid Principal */}
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 md:p-12">
 
-        {/* Documentação */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-xs">
-            <h2 className="text-xl font-bold mb-4 flex items-center gap-2 text-blue-600 dark:text-blue-400">
-              <BookOpen size={20} /> Documentação Técnica da Plataforma
+        {/* Apresentação Comercial & Visão da Solução */}
+        <div className="lg:col-span-7 space-y-8">
+          
+          {/* Hero Commercial Pitch */}
+          <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white p-8 rounded-3xl shadow-lg relative overflow-hidden">
+            <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+            <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-md px-3 py-1 rounded-full text-xs font-semibold mb-4 text-blue-100 border border-white/20">
+              <Zap size={14} className="text-amber-300" /> Plataforma Enterprise de Orquestração de Dados
+            </div>
+            <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-3 leading-tight">
+              Conecte seus Sistemas Corporativos em Minutos, Não em Meses.
             </h2>
-            <p className="text-sm text-slate-600 dark:text-gray-300 leading-relaxed">
-              O <strong>Hub Integration</strong> centraliza contratos corporativos de ingestão de dados em lote ou
-              streaming estruturado. Ele expõe uma camada unificada que processa payloads dinâmicos de parceiros,
-              valida o contrato via JSONB estruturado e encaminha para barramentos empresariais de saída.
+            <p className="text-blue-100 text-sm leading-relaxed mb-6">
+              Elimine o caos das integrações ponto a ponto. O <strong>Hub Integration</strong> é a solução iPaaS que unifica a ingestão de eventos, transforma dados em tempo real e entrega em CRM/ERPs com observabilidade total e segurança criptográfica.
             </p>
+
+            <div className="grid grid-cols-3 gap-3 pt-2 border-t border-white/20 text-center">
+              <div>
+                <span className="block text-xl font-bold text-white">80%</span>
+                <span className="text-[11px] text-blue-200">Redução em Setup</span>
+              </div>
+              <div>
+                <span className="block text-xl font-bold text-white">AES-256</span>
+                <span className="text-[11px] text-blue-200">Criptografia Bancária</span>
+              </div>
+              <div>
+                <span className="block text-xl font-bold text-white">99.99%</span>
+                <span className="text-[11px] text-blue-200">Disponibilidade</span>
+              </div>
+            </div>
           </div>
 
+          {/* O Problema vs A Solução */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-gray-900/50 p-5 rounded-xl border border-slate-200 dark:border-gray-800/80">
-              <h3 className="text-sm font-bold flex items-center gap-2 mb-2 text-slate-800 dark:text-gray-200">
-                <Key size={16} className="text-indigo-500" /> Autenticação Multitenant
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-gray-400 leading-normal">
-                Headers obrigatórios por requisição:{' '}
-                <code className="bg-slate-100 dark:bg-gray-800 p-0.5 rounded px-1">
-                  Authorization: Bearer [JWT]
-                </code>{' '}
-                e isolamento lógico via{' '}
-                <code className="bg-slate-100 dark:bg-gray-800 p-0.5 rounded px-1">X-Tenant-ID</code>.
-              </p>
+            <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-xs space-y-3">
+              <div className="w-8 h-8 rounded-lg bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 font-bold text-sm">
+                ✕
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">O Desafio Corporativo</h3>
+              <ul className="space-y-2 text-xs text-slate-500 dark:text-gray-400">
+                <li className="flex items-start gap-1.5">
+                  <span className="text-red-500 font-bold">•</span> Silos de dados entre Salesforce, SAP e sistemas legados.
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <span className="text-red-500 font-bold">•</span> Falhas silenciosas de integração sem logs centralizados.
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <span className="text-red-500 font-bold">•</span> Complexidade e risco de segurança na gestão de OAuth2 e SOAP.
+                </li>
+              </ul>
             </div>
 
-            <div className="bg-white dark:bg-gray-900/50 p-5 rounded-xl border border-slate-200 dark:border-gray-800/80">
-              <h3 className="text-sm font-bold flex items-center gap-2 mb-2 text-slate-800 dark:text-gray-200">
-                <Database size={16} className="text-emerald-500" /> Ingestão de Dados JSONB
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-gray-400 leading-normal">
-                Mapeamentos são convertidos em esquemas rígidos no PostgreSQL. Transformações como formatação de
-                data, maiúsculas e minúsculas ocorrem em memória na esteira.
-              </p>
+            <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-xs space-y-3">
+              <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-sm">
+                ✓
+              </div>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">A Solução Hub Integration</h3>
+              <ul className="space-y-2 text-xs text-slate-500 dark:text-gray-400">
+                <li className="flex items-start gap-1.5 text-slate-700 dark:text-gray-300">
+                  <CheckCircle2 size={14} className="text-emerald-500 flex-shrink-0 mt-0.5" /> Barramento de eventos unificado com ingestão Webhook/REST.
+                </li>
+                <li className="flex items-start gap-1.5 text-slate-700 dark:text-gray-300">
+                  <CheckCircle2 size={14} className="text-emerald-500 flex-shrink-0 mt-0.5" /> Esteira de reenvio automático (Retry Engine) com auditoria.
+                </li>
+                <li className="flex items-start gap-1.5 text-slate-700 dark:text-gray-300">
+                  <CheckCircle2 size={14} className="text-emerald-500 flex-shrink-0 mt-0.5" /> Suporte a OAuth2 Web Flow e Autenticação Direta sem fricção.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Funcionalidades Chave / Pilares da Solução */}
+          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-xs space-y-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-gray-500">
+              Pilares da Arquitetura Enterprise
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 bg-slate-50 dark:bg-gray-950/60 rounded-xl border border-slate-200/80 dark:border-gray-800 space-y-1.5">
+                <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-xs">
+                  <Sliders size={16} /> Mapeamento De-Para Dinâmico
+                </div>
+                <p className="text-xs text-slate-500 dark:text-gray-400">
+                  Crie schemas de transformação sem código. Formatação automática de datas, maiúsculas e tipos numéricos.
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-gray-950/60 rounded-xl border border-slate-200/80 dark:border-gray-800 space-y-1.5">
+                <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
+                  <Lock size={16} /> Isolamento Multi-Tenant & RBAC
+                </div>
+                <p className="text-xs text-slate-500 dark:text-gray-400">
+                  Segurança por organização com permissões estritas para Administradores de Cliente e Operadores.
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-gray-950/60 rounded-xl border border-slate-200/80 dark:border-gray-800 space-y-1.5">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                  <Globe size={16} /> Conectores Salesforce & SAP
+                </div>
+                <p className="text-xs text-slate-500 dark:text-gray-400">
+                  Conexão simplificada com Salesforce (REST/SOAP) e SAP Gateway (OData/RFC) prontas para produção.
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-gray-950/60 rounded-xl border border-slate-200/80 dark:border-gray-800 space-y-1.5">
+                <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-xs">
+                  <Cpu size={16} /> Telemetria & Logs Imutáveis
+                </div>
+                <p className="text-xs text-slate-500 dark:text-gray-400">
+                  Monitoramento em tempo real de cada evento ingerido, tempo de latência e histórico de auditoria.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -188,7 +275,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                 }`}
               />
               <div>
-                <strong>Status do Backend:</strong> {apiStatus.msg}
+                <strong>Status do Gateway:</strong> {apiStatus.msg}
               </div>
             </div>
           )}
@@ -201,7 +288,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="text-center mb-6">
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">Console de Operação</h3>
-                  <p className="text-xs text-slate-400 mt-1">Insira suas credenciais corporativas</p>
+                  <p className="text-xs text-slate-400 mt-1">Acesse a plataforma com suas credenciais</p>
                 </div>
 
                 <div>
@@ -232,7 +319,6 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                   />
                 </div>
 
-                {/* Erro inline — substitui o alert() e o mock de fallback */}
                 {loginError && (
                   <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-lg p-3">
                     <AlertCircle size={14} className="flex-shrink-0" />
@@ -254,7 +340,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                     <div className="w-full border-t border-slate-200 dark:border-gray-800" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white dark:bg-gray-900 px-2 text-slate-400">Ou entre com</span>
+                    <span className="bg-white dark:bg-gray-900 px-2 text-slate-400">Ou entre com SSO</span>
                   </div>
                 </div>
 
@@ -274,7 +360,7 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
                       <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
                       <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
                     </svg>
-                    Google
+                    Google Workspace
                   </button>
 
                   <button

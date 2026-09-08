@@ -306,35 +306,47 @@ export function Integrations() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-3">
                   <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Instance URL (Salesforce Domain)</label>
-                  <input {...register('instance_url')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" placeholder="https://sua-empresa.my.salesforce.com" />
+                  <input {...register('instance_url')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" placeholder={sfAuthStrategy === 'username_password' ? 'https://login.salesforce.com (ou https://test.salesforce.com)' : 'https://sua-empresa.my.salesforce.com'} />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client ID (Consumer Key)</label>
-                  <input {...register('client_id')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client Secret (Consumer Secret)</label>
-                  <input {...register('client_secret')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
-                </div>
+
+                {sfAuthStrategy !== 'username_password' && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client ID (Consumer Key)</label>
+                      <input {...register('client_id')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Client Secret (Consumer Secret)</label>
+                      <input {...register('client_secret')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
+                    </div>
+                  </>
+                )}
+
                 {sfAuthStrategy === 'oauth_webflow' && (
                   <div className="md:col-span-3 p-3 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/50 rounded-lg text-xs text-blue-700 dark:text-blue-300">
                     💡 <strong>Fluxo OAuth 2.0 Automático:</strong> Após salvar as credenciais acima, clique em <strong>"Conectar OAuth 2.0"</strong> no card da conexão para efetuar o login e autorização na tela do Salesforce.
                   </div>
                 )}
-                {sfAuthStrategy === 'refresh_token' ? (
+
+                {sfAuthStrategy === 'refresh_token' && (
                   <div className="md:col-span-3">
                     <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Refresh Token (Persistente)</label>
                     <input {...register('refresh_token')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
                   </div>
-                ) : (
+                )}
+
+                {sfAuthStrategy === 'username_password' && (
                   <>
+                    <div className="md:col-span-3 p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/50 rounded-lg text-xs text-emerald-700 dark:text-emerald-300">
+                      ⚡ <strong>Autenticação Direta Simples (Estilo simple-salesforce):</strong> Não exige Connected App nem Client ID/Secret. A aplicação faz o login SOAP automático usando Usuário, Senha e Token de Segurança, criptografando tudo no banco.
+                    </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Username (Email)</label>
                       <input {...register('username')} className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" placeholder="usuario@crm.com" />
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Password + Security Token</label>
-                      <input {...register('password')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" />
+                      <input {...register('password')} type="password" className="w-full bg-white dark:bg-gray-800 p-2 rounded border border-slate-200 dark:border-gray-700 text-sm outline-none" placeholder="Senha123TokenSeguranca" />
                     </div>
                   </>
                 )}
