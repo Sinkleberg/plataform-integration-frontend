@@ -14,7 +14,8 @@ import {
   Zap,
   CheckCircle2,
   Activity,
-  RefreshCw
+  RefreshCw,
+  Code
 } from 'lucide-react';
 import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
@@ -48,6 +49,9 @@ interface SavedIntegration {
     connection_type?: string;
     service_endpoint?: string;
     username?: string;
+    function_module?: string;
+    client_id?: string;
+    refresh_token?: string;
   };
 }
 
@@ -62,6 +66,7 @@ interface TestModalData {
   latency_ms?: number;
   tested_at?: string;
   details?: Record<string, string>;
+  rawResponse?: Record<string, unknown>;
 }
 
 export function Integrations() {
@@ -124,11 +129,32 @@ export function Integrations() {
     setSelectedType(integration.system_type);
     setValue('name', integration.name);
     setValue('system_type', integration.system_type);
+
     if (integration.credentials) {
       if (integration.credentials.instance_url) setValue('instance_url', integration.credentials.instance_url);
       if (integration.credentials.url) setValue('url', integration.credentials.url);
       if (integration.credentials.base_url) setValue('url', integration.credentials.base_url);
+      if (integration.credentials.service_endpoint) setValue('service_endpoint', integration.credentials.service_endpoint);
+      if (integration.credentials.function_module) setValue('function_module', integration.credentials.function_module);
+      if (integration.credentials.username) setValue('username', integration.credentials.username);
+      
+      if (integration.system_type === 'salesforce') {
+        if (integration.credentials.username) {
+          setSfAuthStrategy('username_password');
+        } else if (integration.credentials.refresh_token) {
+          setSfAuthStrategy('refresh_token');
+        } else {
+          setSfAuthStrategy('oauth_webflow');
+        }
+      } else if (integration.system_type === 'sap') {
+        if (integration.credentials.connection_type === 'rfc') {
+          setSapType('rfc');
+        } else {
+          setSapType('odata');
+        }
+      }
     }
+
     showToast('success', `Editando "${integration.name}". Preencha os campos abaixo.`);
   };
 
@@ -224,10 +250,11 @@ export function Integrations() {
         latency_ms: res.data.latency_ms,
         tested_at: res.data.tested_at,
         details: res.data.details,
+        rawResponse: res.data,
       });
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      const errorMessage = apiErr.response?.data?.error || apiErr.message || 'Falha ao conectar com o gateway de testes';
+      const apiErr = err as { response?: { data?: Record<string, unknown> }; message?: string };
+      const rawData = apiErr.response?.data || { error: apiErr.message || 'Falha ao conectar com o gateway de testes' };
       setTestModal({
         open: true,
         loading: false,
@@ -235,8 +262,9 @@ export function Integrations() {
         integrationName: item.name,
         systemType: item.system_type,
         success: false,
-        message: errorMessage,
+        message: (rawData.error as string) || (rawData.message as string) || 'Falha de conexão',
         latency_ms: 0,
+        rawResponse: rawData,
       });
     } finally {
       setTestingId(null);
@@ -784,6 +812,21 @@ export function Integrations() {
                       </div>
                     ))}
                   </div>
+
+                  {/* Payload Completo de Resposta JSON da API */}
+                  {testModal.rawResponse && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-gray-800">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+                        <span className="flex items-center gap-1.5"><Code size={14} className="text-blue-500" /> Payload de Resposta da API</span>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {testModal.success ? 'HTTP 200 OK' : 'HTTP Error Response'}
+                        </span>
+                      </div>
+                      <pre className="p-3 bg-slate-950 text-emerald-400 font-mono text-[11px] rounded-xl border border-slate-800/80 overflow-x-auto max-h-48 shadow-inner">
+                        {JSON.stringify(testModal.rawResponse, null, 2)}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
