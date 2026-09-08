@@ -121,3 +121,15 @@ test('exibe alerta de leitura e oculta botoes de criacao/edicao/exclusao para pe
   expect(screen.queryByText('Editar')).not.toBeInTheDocument();
   expect(screen.queryByText('Excluir')).not.toBeInTheDocument();
 });
+
+test('permite criar/editar para perfil admin_customer', async () => {
+  mockRole = 'admin_customer';
+  render(<Integrations />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Salesforce Prod CRM')).toBeInTheDocument();
+  });
+
+  expect(screen.queryByText('Acesso de Leitura Ativo.')).not.toBeInTheDocument();
+  expect(screen.getAllByText('Excluir').length).toBeGreaterThan(0);
+});

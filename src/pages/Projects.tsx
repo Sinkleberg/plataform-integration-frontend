@@ -77,7 +77,7 @@ export function Projects() {
             Selecione um projeto ativo para desbloquear os conectores do pipeline.
           </p>
         </div>
-        {user?.role === 'master_admin' && (
+        {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
           <button
             onClick={() => setShowNewForm((v) => !v)}
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
@@ -176,7 +176,7 @@ export function Projects() {
                   <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-gray-500 tracking-wider">
                     Cabeçalho HTTP (X-API-KEY)
                   </span>
-                  {user?.role === 'master_admin' ? (
+                  {(user?.role === 'master_admin' || user?.role === 'admin_customer') ? (
                     <span className="font-mono text-sm text-slate-700 dark:text-gray-300 block select-all truncate">
                       {isRevealed ? proj.api_key : 'p_xxxx_••••••••••••••••••••••••••••••••'}
                     </span>
@@ -186,7 +186,7 @@ export function Projects() {
                     </span>
                   )}
                 </div>
-                {user?.role === 'master_admin' && (
+                {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
                   <div className="flex gap-1">
                     <button
                       onClick={() => setRevealedId(isRevealed ? null : proj.id)}

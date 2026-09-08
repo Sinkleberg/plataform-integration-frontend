@@ -243,7 +243,7 @@ export function Integrations() {
         <h2 className="text-xl font-bold mb-6 border-b border-slate-200 dark:border-gray-800 pb-3 flex items-center gap-2">
           <RadioIcon className="text-blue-500" /> Fase 1 — Conexões de Saída (Integrations)
         </h2>
-        {user?.role !== 'master_admin' ? (
+        {user?.role !== 'master_admin' && user?.role !== 'admin_customer' ? (
           <div className="p-4 bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900 dark:text-blue-400 rounded-xl mb-6 flex items-start gap-2.5 text-sm">
             <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
             <div>
@@ -482,7 +482,7 @@ export function Integrations() {
                       {testingId === item.id ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle size={12} className="text-green-600" />}
                       {testingId === item.id ? 'Testando...' : 'Testar Conexão'}
                     </button>
-                    {user?.role === 'master_admin' && (
+                    {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
                       <>
                         {(item.system_type === 'salesforce' || item.system_type === 'sap') && (
                           <button 

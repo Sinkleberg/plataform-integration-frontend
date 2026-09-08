@@ -58,3 +58,14 @@ test('exibe alerta de leitura e oculta formulario para perfil operador', async (
 
   expect(screen.queryByText('Conexão de Destino')).not.toBeInTheDocument();
 });
+
+test('exibe formulario para perfil admin_customer', async () => {
+  mockRole = 'admin_customer';
+  render(<MappingBuilder />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Conexão de Destino')).toBeInTheDocument();
+  });
+
+  expect(screen.queryByText('Acesso de Leitura Ativo.')).not.toBeInTheDocument();
+});

@@ -326,7 +326,7 @@ export function MappingBuilder() {
             <span className="font-bold">Nenhuma conexão de saída criada.</span> Para poder mapear campos, você precisa antes criar uma conexão ativa na aba <strong>Conexões de Saída</strong> para este projeto.
           </div>
         </div>
-      ) : user?.role !== 'master_admin' ? (
+      ) : user?.role !== 'master_admin' && user?.role !== 'admin_customer' ? (
         <div className="p-4 bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900 dark:text-blue-400 rounded-xl mb-6 flex items-start gap-2.5 text-sm">
           <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
           <div>
@@ -719,7 +719,7 @@ export function MappingBuilder() {
                             </div>
                           )}
                         </div>
-                        {user?.role === 'master_admin' && (
+                        {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
                           <div className="mt-4 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-gray-800/40 pt-3">
                             <button
                               type="button"

@@ -28,7 +28,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
           <div>
             <h1 className="font-bold text-slate-900 dark:text-white text-sm tracking-wide">Hub Integration</h1>
             <p className="text-xs text-slate-400 dark:text-gray-500">
-              {user?.role === 'master_admin' ? '⚙ Master Admin' : 'Operador'}
+              {user?.role === 'master_admin' ? '⚙ Master Admin' : user?.role === 'admin_customer' ? '🏢 Admin' : 'Operador'}
             </p>
           </div>
         </div>
