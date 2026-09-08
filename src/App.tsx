@@ -7,6 +7,7 @@ import { Integrations } from './pages/Integrations';
 import { MappingBuilder } from './components/MappingBuilder';
 import { MasterAdmin } from './pages/MasterAdmin';
 import { Home } from './pages/Home';
+import { Onboarding } from './pages/Onboarding';
 import { Events } from './pages/Events';
 import { Jobs } from './pages/Jobs';
 import { AuditLogs } from './pages/AuditLogs';
@@ -14,7 +15,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Sun, Moon } from 'lucide-react';
 
 export default function App() {
-  const { token, user } = useAuthStore();
+  const { token, user, onboardingRequired } = useAuthStore();
   const [view, setView] = useState<string>('projects');
   
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -32,9 +33,14 @@ export default function App() {
     localStorage.setItem('theme_preference', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
-  // Se não estiver logado, exibe obrigatoriamente a Home Pública de Autenticação
+  // Não autenticado → tela de login / OAuth
   if (!token) {
     return <Home darkMode={darkMode} setDarkMode={setDarkMode} />;
+  }
+
+  // Autenticado mas onboarding pendente → cria organização primeiro
+  if (onboardingRequired) {
+    return <Onboarding />;
   }
 
   return (

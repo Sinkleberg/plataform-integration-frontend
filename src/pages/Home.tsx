@@ -20,10 +20,16 @@ export function Home({ darkMode, setDarkMode }: HomeProps) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
-    const emailParam = params.get('email');
+    const onboardingRequired = params.get('onboarding_required') === 'true';
 
-    if (token && emailParam) {
-      setAuth(token, { id: 0, email: emailParam, role: 'regular' });
+    if (token) {
+      // Sessão OAuth: o email não vem mais no redirect — user será preenchido
+      // após o onboarding ou via /api/v1/me quando implementado
+      setAuth(
+        token,
+        { id: 0, email: '', role: 'regular' },
+        onboardingRequired,
+      );
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, [setAuth]);

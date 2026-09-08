@@ -2,17 +2,20 @@
 import { create } from 'zustand';
 
 interface User {
-  id: number;
+  id: string | number;
   email: string;
   role: 'regular' | 'master_admin';
+  avatar_url?: string;
 }
 
 interface AuthState {
   token: string | null;
   user: User | null;
   activeProjectId: string | null;
-  setAuth: (token: string, user: User) => void;
+  onboardingRequired: boolean;
+  setAuth: (token: string, user: User, onboardingRequired?: boolean) => void;
   setActiveProject: (projectId: string) => void;
+  setOnboardingComplete: () => void;
   logout: () => void;
 }
 
@@ -30,12 +33,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   token: localStorage.getItem('jwt_token'),
   user: readUser(),
   activeProjectId: localStorage.getItem('active_project_id'),
+  onboardingRequired: false,
 
-  setAuth: (token, user) => {
+  setAuth: (token, user, onboardingRequired = false) => {
     localStorage.setItem('jwt_token', token);
     // Guardamos apenas o necessário — nunca credenciais sensíveis
     localStorage.setItem('user_data', JSON.stringify({ id: user.id, email: user.email, role: user.role }));
-    set({ token, user });
+    set({ token, user, onboardingRequired });
+  },
+
+  setOnboardingComplete: () => {
+    set({ onboardingRequired: false });
   },
 
   setActiveProject: (activeProjectId) => {
@@ -48,6 +56,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.removeItem('jwt_token');
     localStorage.removeItem('user_data');
     localStorage.removeItem('active_project_id');
-    set({ token: null, user: null, activeProjectId: null });
+    set({ token: null, user: null, activeProjectId: null, onboardingRequired: false });
   },
 }));
