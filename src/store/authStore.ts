@@ -4,7 +4,7 @@ import { create } from 'zustand';
 interface User {
   id: string | number;
   email: string;
-  role: 'regular' | 'master_admin';
+  role: 'regular' | 'admin_customer' | 'master_admin';
   avatar_url?: string;
 }
 

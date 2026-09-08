@@ -28,7 +28,7 @@ export function Onboarding() {
       const updatedUser = {
         id: response.data.user.id ?? user!.id,
         email: user!.email,
-        role: response.data.user.role as 'master_admin' | 'regular',
+        role: response.data.user.role as 'admin_customer' | 'master_admin' | 'regular',
         avatar_url: user?.avatar_url,
       };
 
@@ -143,7 +143,7 @@ export function Onboarding() {
 
             {/* Rodapé informativo */}
             <p className="text-center text-[11px] text-slate-400 dark:text-gray-500 leading-relaxed">
-              Você será promovido a <strong>Master Admin</strong> da sua organização
+              Você será promovido a <strong>Admin</strong> da sua organização
               e poderá convidar outros membros depois.
             </p>
           </form>
