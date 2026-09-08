@@ -46,6 +46,8 @@ interface SavedIntegration {
     instance_url?: string;
     base_url?: string;
     connection_type?: string;
+    service_endpoint?: string;
+    username?: string;
   };
 }
 
@@ -67,7 +69,7 @@ export function Integrations() {
   const [selectedType, setSelectedType] = useState<'salesforce' | 'sap' | 'webhook'>('webhook');
   const [sfAuthStrategy, setSfAuthStrategy] = useState<'oauth_webflow' | 'refresh_token' | 'username_password'>('oauth_webflow');
   const [sapType, setSapType] = useState<'odata' | 'rfc'>('odata');
-  const { register, handleSubmit, reset } = useForm<IntegrationForm>();
+  const { register, handleSubmit, reset, setValue } = useForm<IntegrationForm>();
 
   // Estados de listagem e ações
   const [integrations, setIntegrations] = useState<SavedIntegration[]>([]);
@@ -120,6 +122,13 @@ export function Integrations() {
   const handleStartEdit = (integration: SavedIntegration) => {
     setEditingIntegrationId(integration.id);
     setSelectedType(integration.system_type);
+    setValue('name', integration.name);
+    setValue('system_type', integration.system_type);
+    if (integration.credentials) {
+      if (integration.credentials.instance_url) setValue('instance_url', integration.credentials.instance_url);
+      if (integration.credentials.url) setValue('url', integration.credentials.url);
+      if (integration.credentials.base_url) setValue('url', integration.credentials.base_url);
+    }
     showToast('success', `Editando "${integration.name}". Preencha os campos abaixo.`);
   };
 
@@ -133,10 +142,10 @@ export function Integrations() {
     try {
       const credentialsPayload: Record<string, unknown> = {};
 
-      if (data.system_type === 'webhook') {
+      if (selectedType === 'webhook') {
         credentialsPayload.url = data.url;
         credentialsPayload.token = data.token;
-      } else if (data.system_type === 'salesforce') {
+      } else if (selectedType === 'salesforce') {
         credentialsPayload.instance_url = data.instance_url;
         if (sfAuthStrategy === 'oauth_webflow') {
           credentialsPayload.client_id = data.client_id;
@@ -149,7 +158,7 @@ export function Integrations() {
           credentialsPayload.username = data.username;
           credentialsPayload.password = data.password;
         }
-      } else if (data.system_type === 'sap') {
+      } else if (selectedType === 'sap') {
         credentialsPayload.base_url = data.url;
         credentialsPayload.connection_type = sapType;
         if (sapType === 'odata') {
@@ -164,7 +173,7 @@ export function Integrations() {
       const finalPayload = {
         integration: {
           name: data.name,
-          system_type: data.system_type,
+          system_type: selectedType,
           project_id: activeProjectId,
           credentials: credentialsPayload
         }
@@ -614,7 +623,7 @@ export function Integrations() {
                 ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400'
                 : 'bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400';
 
-              const displayUrl = item.credentials?.url || item.credentials?.instance_url || item.credentials?.base_url || 'N/A';
+              const displayUrl = item.credentials?.instance_url || item.credentials?.url || item.credentials?.base_url || item.credentials?.service_endpoint || (item.credentials?.username ? `user: ${item.credentials.username}` : 'N/A');
 
               return (
                 <div key={item.id} className="p-4 bg-slate-50 dark:bg-gray-950 rounded-xl border border-slate-200 dark:border-gray-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-gray-700 transition-colors">
