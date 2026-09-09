@@ -66,8 +66,9 @@ export function Events() {
       if (typeFilter) params.event_type = typeFilter;
 
       const res = await api.get('/api/v1/events', { params });
-      // Filtra os eventos pelo projeto selecionado
-      const filtered = res.data.filter((e: EventDetail) => String(e.project_id) === String(activeProjectId));
+      // Trata envelopamento paginado { data: [...], meta: {...} } ou array direto
+      const rawEvents = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+      const filtered = rawEvents.filter((e: EventDetail) => String(e.project_id) === String(activeProjectId));
       setEvents(filtered);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } }; message?: string };

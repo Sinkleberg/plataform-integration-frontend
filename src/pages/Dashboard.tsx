@@ -44,17 +44,20 @@ export function Dashboard() {
     try {
       // 1. Busca eventos
       const resEvents = await api.get('/api/v1/events');
-      const filteredEvents = resEvents.data.filter((e: { project_id: string | number }) => String(e.project_id) === String(activeProjectId));
+      const eventsList = Array.isArray(resEvents.data) ? resEvents.data : (resEvents.data?.data || []);
+      const filteredEvents = eventsList.filter((e: { project_id: string | number }) => String(e.project_id) === String(activeProjectId));
       setEvents(filteredEvents);
 
       // 2. Busca integrations
       const resInts = await api.get('/api/v1/integrations');
-      const filteredInts = resInts.data.filter((i: { project_id: string | number }) => String(i.project_id) === String(activeProjectId));
+      const intsList = Array.isArray(resInts.data) ? resInts.data : (resInts.data?.data || []);
+      const filteredInts = intsList.filter((i: { project_id: string | number }) => String(i.project_id) === String(activeProjectId));
       setIntegrationsCount(filteredInts.length);
 
       // 3. Busca jobs
       const resJobs = await api.get('/api/v1/jobs');
-      setJobs(resJobs.data);
+      const jobsList = Array.isArray(resJobs.data) ? resJobs.data : (resJobs.data?.data || []);
+      setJobs(jobsList);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
       setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar métricas.');
