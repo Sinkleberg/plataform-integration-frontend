@@ -74,7 +74,7 @@ export function Integrations() {
   const [selectedType, setSelectedType] = useState<'salesforce' | 'sap' | 'webhook'>('webhook');
   const [sfAuthStrategy, setSfAuthStrategy] = useState<'oauth_webflow' | 'refresh_token' | 'username_password'>('oauth_webflow');
   const [sapType, setSapType] = useState<'odata' | 'rfc'>('odata');
-  const { register, handleSubmit, reset, setValue } = useForm<IntegrationForm>();
+  const { register, handleSubmit, reset } = useForm<IntegrationForm>();
 
   // Estados de listagem e ações
   const [integrations, setIntegrations] = useState<SavedIntegration[]>([]);
@@ -126,36 +126,40 @@ export function Integrations() {
 
   const handleStartEdit = (integration: SavedIntegration) => {
     setEditingIntegrationId(integration.id);
-    setSelectedType(integration.system_type);
-    setValue('name', integration.name);
-    setValue('system_type', integration.system_type);
+    const sysType = integration.system_type || 'webhook';
+    setSelectedType(sysType);
 
-    if (integration.credentials) {
-      if (integration.credentials.instance_url) setValue('instance_url', integration.credentials.instance_url);
-      if (integration.credentials.url) setValue('url', integration.credentials.url);
-      if (integration.credentials.base_url) setValue('url', integration.credentials.base_url);
-      if (integration.credentials.service_endpoint) setValue('service_endpoint', integration.credentials.service_endpoint);
-      if (integration.credentials.function_module) setValue('function_module', integration.credentials.function_module);
-      if (integration.credentials.username) setValue('username', integration.credentials.username);
-      
-      if (integration.system_type === 'salesforce') {
-        if (integration.credentials.username) {
-          setSfAuthStrategy('username_password');
-        } else if (integration.credentials.refresh_token) {
-          setSfAuthStrategy('refresh_token');
-        } else {
-          setSfAuthStrategy('oauth_webflow');
-        }
-      } else if (integration.system_type === 'sap') {
-        if (integration.credentials.connection_type === 'rfc') {
-          setSapType('rfc');
-        } else {
-          setSapType('odata');
-        }
+    const creds = integration.credentials || {};
+    let sfStrat: 'oauth_webflow' | 'refresh_token' | 'username_password' = 'oauth_webflow';
+    if (sysType === 'salesforce') {
+      if (creds.username) {
+        sfStrat = 'username_password';
+      } else if (creds.refresh_token) {
+        sfStrat = 'refresh_token';
       }
     }
+    setSfAuthStrategy(sfStrat);
 
-    showToast('success', `Editando "${integration.name}". Preencha os campos abaixo.`);
+    if (sysType === 'sap') {
+      setSapType(creds.connection_type === 'rfc' ? 'rfc' : 'odata');
+    }
+
+    reset({
+      name: integration.name,
+      system_type: sysType,
+      url: creds.url || creds.base_url || '',
+      token: (creds as Record<string, string>).token || '',
+      instance_url: creds.instance_url || '',
+      client_id: creds.client_id || '',
+      client_secret: '',
+      refresh_token: creds.refresh_token || '',
+      username: creds.username || '',
+      password: '',
+      service_endpoint: creds.service_endpoint || '',
+      function_module: creds.function_module || '',
+    });
+
+    showToast('success', `Editando "${integration.name}". Selecione o Sistema Alvo e ajuste as configurações.`);
   };
 
   const onSubmit = async (data: IntegrationForm) => {
