@@ -1,54 +1,101 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MasterAdmin } from './MasterAdmin';
-import { expect, test, vi } from 'vitest';
+import { expect, test, describe, vi, beforeEach } from 'vitest';
+import { api } from '@/api/api';
 
-test('renderiza o console MasterAdmin com abas e permite alternar entre elas', async () => {
-  const onNavigateMock = vi.fn();
-  render(<MasterAdmin onNavigate={onNavigateMock} />);
+vi.mock('@/api/api', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn()
+  }
+}));
 
-  // Verifica o cabeçalho
-  expect(screen.getByText('Painel de Governança Master Admin')).toBeInTheDocument();
+describe('MasterAdmin Console', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/api/v1/customers') {
+        return Promise.resolve({
+          data: [
+            { id: 1, name: 'Acme Corp', slug: 'acme-corp', status: 'active', projects_count: 2, users_count: 5, created_at: '2026-01-01T00:00:00Z' }
+          ]
+        });
+      }
+      if (url === '/api/v1/users') {
+        return Promise.resolve({
+          data: [
+            { id: 10, email: 'admin@acme.com', role: 'admin_customer', customer_id: 1, customer_name: 'Acme Corp', created_at: '2026-01-01T00:00:00Z' }
+          ]
+        });
+      }
+      if (url === '/api/v1/projects') {
+        return Promise.resolve({ data: [{ id: 1, name: 'ERP Integration' }] });
+      }
+      if (url === '/api/v1/events') {
+        return Promise.resolve({ data: [{ id: 100, status: 'SUCCESS' }] });
+      }
+      return Promise.resolve({ data: [] });
+    });
+  });
 
-  // Verifica se o botão de retorno está na tela e é clicável
-  const backBtn = screen.getByText('Voltar ao Hub de Projetos');
-  expect(backBtn).toBeInTheDocument();
-  fireEvent.click(backBtn);
-  expect(onNavigateMock).toHaveBeenCalledWith('projects');
+  test('renderiza o console MasterAdmin e navega pelas abas', async () => {
+    const onNavigateMock = vi.fn();
+    render(<MasterAdmin onNavigate={onNavigateMock} />);
 
-  // Inicialmente na aba de métricas
-  expect(screen.getByText('Quota de Entrega de Payloads')).toBeInTheDocument();
-  expect(screen.getByText('85,230 calls')).toBeInTheDocument();
+    // Cabeçalho
+    expect(await screen.findByText('Painel de Governança Master Admin')).toBeInTheDocument();
 
-  // Alterna para a aba de faturamento
-  const billingTabBtn = screen.getByText('Faturamento & Financeiro (Stripe/MP)');
-  fireEvent.click(billingTabBtn);
+    // Botão de retorno
+    const backBtn = screen.getByText('Voltar ao Hub de Projetos');
+    expect(backBtn).toBeInTheDocument();
+    fireEvent.click(backBtn);
+    expect(onNavigateMock).toHaveBeenCalledWith('projects');
 
-  // Verifica elementos da aba de faturamento
-  expect(screen.getByText('Cobrança Recorrente')).toBeInTheDocument();
-  expect(screen.getByText('Stripe Recurrent')).toBeInTheDocument();
-  expect(screen.getByText('Mercado Pago')).toBeInTheDocument();
+    // Aba padrão: Tenants
+    expect(await screen.findByText('Acme Corp')).toBeInTheDocument();
 
-  // Verifica se o cálculo de custo de consumo variável e a taxa do payload estão corretos
-  // 85230 * 0.002 = 170.46
-  expect(screen.getAllByText('$170.46')[0]).toBeInTheDocument();
-});
+    // Alterna para Usuários
+    const usersTab = screen.getByRole('button', { name: /Usuários da Plataforma/i });
+    fireEvent.click(usersTab);
+    expect(await screen.findByText('admin@acme.com')).toBeInTheDocument();
 
-test('permite alterar plano de cobrança e simular conexão com Stripe/MercadoPago', async () => {
-  render(<MasterAdmin onNavigate={vi.fn()} />);
+    // Alterna para Telemetria
+    const metricsTab = screen.getByRole('button', { name: /Consumo & Telemetria/i });
+    fireEvent.click(metricsTab);
+    expect(screen.getByText('Volume Global de Transmissão de Payloads')).toBeInTheDocument();
 
-  // Vai para a aba de faturamento
-  fireEvent.click(screen.getByText('Faturamento & Financeiro (Stripe/MP)'));
+    // Alterna para Billing
+    const billingTab = screen.getByRole('button', { name: /Faturamento & Billing/i });
+    fireEvent.click(billingTab);
+    expect(screen.getByText('Cobrança Recorrente')).toBeInTheDocument();
+  });
 
-  // Seleciona Mercado Pago
-  const mpBtn = screen.getByText('Mercado Pago');
-  fireEvent.click(mpBtn);
+  test('permite abrir modal e cadastrar nova organização (Tenant)', async () => {
+    (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { id: 2, name: 'Logística LTDA', slug: 'logistica-ltda' }
+    });
 
-  // Conecta a conta de faturamento
-  const connectBtn = screen.getByText('Conectar via Mercado Pago SDK');
-  fireEvent.click(connectBtn);
+    render(<MasterAdmin onNavigate={vi.fn()} />);
 
-  // Espera a mensagem de sucesso após simulação
-  await waitFor(() => {
-    expect(screen.getByText('Credencial de Webhook Recorrente Web verificada!')).toBeInTheDocument();
-  }, { timeout: 2000 });
+    // Espera os dados carregarem
+    expect(await screen.findByText('Acme Corp')).toBeInTheDocument();
+
+    // Clica no botão de criar tenant
+    const createBtn = screen.getByText('Novo Tenant / Organização');
+    fireEvent.click(createBtn);
+
+    // Digita o nome do tenant
+    const input = screen.getByPlaceholderText('ex: Acme Global Logistics');
+    fireEvent.change(input, { target: { value: 'Logística LTDA' } });
+
+    // Envia o formulário
+    const submitBtn = screen.getByText('Salvar Tenant');
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/api/v1/customers', {
+        customer: { name: 'Logística LTDA' }
+      });
+    });
+  });
 });
