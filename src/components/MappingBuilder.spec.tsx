@@ -1,5 +1,5 @@
 // src/components/MappingBuilder.spec.tsx
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MappingBuilder } from './MappingBuilder';
 import { expect, test, vi, beforeEach } from 'vitest';
 import { api } from '@/api/api';
@@ -40,12 +40,35 @@ test('renderiza os campos estruturais do novo MappingBuilder corretamente', asyn
   });
 
   expect(screen.getByText('Fase 1 — Builder de Mapeamentos (JSONB Contract)')).toBeInTheDocument();
-  expect(screen.getByPlaceholderText('Sincronizar Motoristas')).toBeInTheDocument();
-  expect(screen.getByPlaceholderText('delivery_completed')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Ex: Criar Lead Salesforce ou Ingerir Cliente')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Ex: create_account ou delivery_completed')).toBeInTheDocument();
 
   // Verifica se as conexões mockadas aparecem no select
   expect(screen.getByRole('option', { name: 'Salesforce CRM (SALESFORCE)' })).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Webhook Slack (WEBHOOK)' })).toBeInTheDocument();
+});
+
+test('exibe presets de objetos Salesforce ao selecionar a conexao Salesforce', async () => {
+  render(<MappingBuilder />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Conexão de Destino')).toBeInTheDocument();
+  });
+
+  const selects = screen.getAllByRole('combobox');
+  fireEvent.change(selects[0], { target: { value: 'int-1' } });
+
+  await waitFor(() => {
+    expect(screen.getByText('Objeto Alvo (Salesforce SObject)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lead' })).toBeInTheDocument();
+  });
+
+  // Clica no preset Lead
+  fireEvent.click(screen.getByRole('button', { name: 'Lead' }));
+  
+  const targetInput = screen.getByPlaceholderText('Ex: Account, Lead, Contact') as HTMLInputElement;
+  expect(targetInput.value).toBe('Lead');
 });
 
 test('exibe alerta de leitura e oculta formulario para perfil operador', async () => {
