@@ -1,49 +1,72 @@
 ---
-name: Hub Integration Design Tokens
+name: Platform Integration — Factory Catalog Sleeve
+world: brand-identity-canon-saville-catalog-sleeve
 colors:
-  primary: "#2563eb"
-  primary-hover: "#1d4ed8"
-  success: "#16a34a"
-  success-hover: "#15803d"
-  danger: "#dc2626"
-  danger-hover: "#b91c1c"
-  background-light: "#f8fafc"
-  background-dark: "#030712"
-  surface-light: "#ffffff"
-  surface-dark: "#111827"
-  border-light: "#e2e8f0"
-  border-dark: "#1f2937"
+  bg-ground-dark: "#0D0E10"
+  bg-surface-dark: "#131518"
+  bg-elevated-dark: "#1A1D21"
+  border-hairline-dark: "#25282E"
+  border-strong-dark: "#3A3F47"
+  ink-primary-dark: "#F4F4F2"
+  ink-secondary-dark: "#A1A7B3"
+  ink-muted-dark: "#6B7280"
+  bg-ground-light: "#F4F3EE"
+  bg-surface-light: "#FFFFFF"
+  bg-elevated-light: "#EAE8E1"
+  border-hairline-light: "#D4D1C7"
+  border-strong-light: "#9CA3AF"
+  ink-primary-light: "#111214"
+  ink-secondary-light: "#4B5563"
+  hub-webhook: "#E63946"
+  hub-supabase: "#2A9D8F"
+  hub-slack: "#E9C46A"
+  hub-slack-light: "#C69C2B"
+  hub-salesforce: "#457B9D"
+  hub-sap: "#94A3B8"
+  hub-fallback: "#64748B"
+  state-success: "#2A9D8F"
+  state-success-light: "#1F7A6E"
+  state-warn: "#E9C46A"
+  state-warn-light: "#B78B1E"
+  state-danger: "#E63946"
+  state-danger-light: "#D62839"
+  state-info: "#457B9D"
+  state-info-light: "#3A6B8C"
 typography:
-  headline-lg: { fontFamily: "system-ui, -apple-system, sans-serif", fontSize: "20px", fontWeight: 700, lineHeight: 1.2 }
-  body-md: { fontFamily: "system-ui, -apple-system, sans-serif", fontSize: "14px", fontWeight: 400, lineHeight: 1.5 }
-  label-sm: { fontFamily: "system-ui, -apple-system, sans-serif", fontSize: "12px", fontWeight: 500, lineHeight: 1.4 }
+  display: { fontFamily: "'Barlow Condensed', system-ui, sans-serif", weights: [500, 600, 700] }
+  sans: { fontFamily: "'Archivo', system-ui, -apple-system, sans-serif", weights: [400, 500, 600, 700] }
+  mono: { fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace", weights: [400, 500, 600] }
 rounded:
-  sm: "4px"
-  md: "8px"
-  lg: "12px"
+  none: "0px"
 spacing:
   xs: "4px"
   sm: "8px"
   md: "16px"
   lg: "24px"
+  xl: "32px"
 ---
 
-# Hub Integration
+# Platform Integration Design System (Factory Catalog Sleeve)
 
 ## Overview
-Visual layout guidelines for Hub Integration dashboard components, focusing on forms, mappings, and external services integrations.
+Matte editorial-industrial design system anchored by `brand-identity-canon-saville-catalog-sleeve`: stark carbon-black (`#0D0E10`) default ground with an archival warm-paper light mode (`#F4F3EE`), 1px structural hairlines, zero gradients, zero neon glow, zero rounded SaaS blobs.
 
-## Colors
-- **Primary:** Dynamic brand highlight color (Blue-600) used for links, focus states, and key call-to-actions.
-- **Success:** Green-600 used to confirm success, saving, and active status.
-- **Danger:** Red-600 for delete operations, warning banners, and error feedback.
+## Color Roles
+- **Ground & Surfaces:** Matte carbon (`#0D0E10` -> `#131518` -> `#1A1D21`) in dark mode; warm archival paper (`#F4F3EE` -> `#FFFFFF` -> `#EAE8E1`) in light mode.
+- **Industrial Connector Codes (`HUB-01`–`HUB-05`):**
+  - `webhook` (`HUB-01`): `#E63946`
+  - `supabase` (`HUB-02`): `#2A9D8F`
+  - `slack` (`HUB-03`): `#E9C46A` (`#C69C2B` in light mode)
+  - `salesforce` (`HUB-04`): `#457B9D`
+  - `sap` (`HUB-05`): `#94A3B8` (`#64748B` fallback / light mode)
+- **Semantic Status:** Success `#2A9D8F`, Warning `#E9C46A`, Danger `#E63946`, Info `#457B9D`.
 
-## Typography
-- Headlines use a bold `headline-lg` hierarchy.
-- Text inputs and descriptive values use `body-md` for legibility.
-- Sub-labels and meta information use `label-sm`.
+## Typography & Hierarchy
+- **Display (`Barlow Condensed`):** Uppercase section headings and KPI figures (`tabular-nums`).
+- **UI Body (`Archivo`):** Crisp forms, descriptions, and table cells.
+- **Technical Data (`JetBrains Mono`):** Catalog numbers (`01`–`07`, `HUB-01`–`HUB-05`), API endpoints, JSON payloads, masked secrets, and buttons.
 
-## Do's and Don'ts
-- **Do** use consistent rounded-lg (`12px`) for components/cards and rounded-md (`8px`) for inputs.
-- **Don't** mix design tokens and keep backgrounds well-contrasted with text.
-- **Do** validate user input like JSON before letting them submit.
+## Component Rules
+- **Sharp Geometry (`0px` radius):** All containers, tables, inputs, and buttons use clean rectangular 1px hairline borders.
+- **Active Catalog Navigation:** Inverted plate (`--bg-inverted` / `--ink-inverted`) with a 6px `#E63946` right accent strip.
+- **Browser Surfaces:** Custom thin scrollbars, `--hub-webhook` text selection highlight, `--hub-supabase` focus ring.

@@ -1,41 +1,46 @@
-# Plataforma de Integração Multitenant — Frontend
+# Platform Integration — Frontend Control Plane
 
-Este é o painel web de governança e monitoramento da Plataforma de Integração. A aplicação permite que empresas (Tenants) ingiram payloads de eventos, realizem mapeamentos de dados em tempo real (de/para) e configurem conexões seguras de destino (Salesforce, SAP e Webhooks).
+> Painel web multi-tenant em **React 19 + TypeScript + Vite 8 + Tailwind CSS v4** para governança de projetos, conectores dinâmicos, builder de regras JSONB e observabilidade de eventos/jobs/auditoria.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Backend oficial (Rails 8.1 + Solid Queue + Connector SDK): [plataform-integration](https://github.com/r1cardoPereira/plataform-integration)
 
 ---
 
-## 📋 Fluxo de Negócios (Business Flow)
+## Destaques da Interface
 
-O fluxo principal do negócio descreve como os eventos são ingeridos, mapeados pela esteira de transformação e auditados até que o consumo seja cobrado no provedor financeiro recorrente:
+- **Factory Catalog Sleeve Design System:** paleta matte carbon (`#0D0E10`) com modo claro opcional (`#F4F3EE`), bordas 1px sem ruído visual e códigos cromáticos por conector (`HUB-01`–`HUB-05`).
+- **Formulários 100% orientados a schema (`GET /api/v1/connectors`):** qualquer novo conector adicionado no backend aparece automaticamente com validações e campos secretos mascarados.
+- **Rotas URL reais:** `/projects`, `/integrations`, `/mappings`, `/events`, `/jobs`, `/audit`, `/dashboard` e `/admin` (RBAC).
+- **Observabilidade operacional:** inspeção de payloads JSONB, reprocessamento manual (`retry`), testes ativos de handshake e logs de despacho.
 
-```mermaid
-graph TD
-    Ingestao[1. Ingestão de Payload JSON] --> Mapeamento[2. Mapeamento de De/Para]
-    Mapeamento --> Despacho[3. Despacho pela Fila de Jobs]
-    Despacho --> Observabilidade[4. Painel de Eventos e Auditoria]
-    Observabilidade --> Bilhetagem[5. Simulação de Billing - Stripe / Mercado Pago]
+---
+
+## Setup Local
+
+Pré-requisitos: Node 22+ e backend `plataform-integration` rodando em `http://localhost:3000`.
+
+```bash
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+Acesse `http://localhost:3001` (credenciais demo do backend: `dev@hub.dev` / `password123`).
+
+---
+
+## Qualidade & Testes
+
+```bash
+npm run lint     # ESLint 10 (React Compiler + TypeScript)
+npm run test     # Vitest + Testing Library
+npm run build    # Typecheck (tsc -b) + bundle Vite
 ```
 
 ---
 
-## 🛠️ Tecnologias e Configuração
+## Licença
 
-*   **Core**: React + TypeScript
-*   **Compilador & Bundler**: Vite
-*   **Estilização**: Tailwind CSS
-*   **Estado Global**: Zustand
-*   **Ícones**: Lucide React
-
-### Scripts Disponíveis
-
-*   `npm run dev`: Inicia o servidor local de desenvolvimento.
-*   `npm run build`: Valida o TypeScript e empacota para produção.
-*   `npm run test`: Executa os testes unitários utilizando Vitest.
-
----
-
-## 📐 Documentação Técnica
-
-Para entender a topologia técnica detalhada, responsabilidades de componentes, diagramas técnicos e decisões arquiteturais de projeto, consulte:
-
-👉 **[ARCHITECTURE.md](file:///home/joserpereira/ruby/plataform-integration-frontend/ARCHITECTURE.md)**
+Distribuído sob a licença **MIT**. Consulte [LICENSE](LICENSE).
