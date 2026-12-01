@@ -1,91 +1,57 @@
+// src/pages/Integrations.tsx
 import { useState, useEffect, useCallback } from 'react';
-import { useForm } from 'react-hook-form';
-import { 
-  Radio as RadioIcon, 
-  Save, 
-  ShieldAlert, 
-  Globe, 
-  Database, 
-  Cpu, 
-  Trash2, 
-  Loader2, 
-  AlertCircle,
-  X,
+import {
+  Plus,
+  Trash2,
+  Edit3,
   Zap,
+  ShieldAlert,
+  Loader2,
+  KeyRound,
+  AlertCircle,
   CheckCircle2,
-  Activity,
-  RefreshCw,
-  Code
 } from 'lucide-react';
 import { api } from '@/api/api';
+import { getApiBaseUrl } from '@/config/env';
 import { useAuthStore } from '@/store/authStore';
+import {
+  ConnectorCatalogItem,
+  FALLBACK_CONNECTOR_CATALOG,
+  SavedIntegration,
+  getConnectorMeta,
+} from '@/types/connectors';
+import { ConnectorForm } from '@/components/integrations/ConnectorForm';
+import {
+  ConnectionTestModal,
+  TestModalData,
+} from '@/components/integrations/ConnectionTestModal';
 
-interface IntegrationForm {
-  name: string;
-  system_type: 'salesforce' | 'sap' | 'webhook';
-  url?: string;
-  token?: string;
-  instance_url?: string;
-  client_id?: string;
-  client_secret?: string;
-  refresh_token?: string;
-  username?: string;
-  password?: string;
-  connection_type?: 'odata' | 'rfc';
-  service_endpoint?: string;
-  function_module?: string;
-}
-
-interface SavedIntegration {
-  id: string;
-  name: string;
-  system_type: 'salesforce' | 'sap' | 'webhook';
-  project_id: string;
-  created_at: string;
-  credentials?: {
-    url?: string;
-    instance_url?: string;
-    base_url?: string;
-    connection_type?: string;
-    service_endpoint?: string;
-    username?: string;
-    function_module?: string;
-    client_id?: string;
-    refresh_token?: string;
-  };
-}
-
-interface TestModalData {
-  open: boolean;
-  loading: boolean;
-  integrationId: string;
-  integrationName: string;
-  systemType: string;
-  success?: boolean;
-  message?: string;
-  latency_ms?: number;
-  tested_at?: string;
-  details?: Record<string, string>;
-  rawResponse?: Record<string, unknown>;
+function isConnectorCatalog(data: unknown): data is ConnectorCatalogItem[] {
+  return (
+    Array.isArray(data) &&
+    data.length > 0 &&
+    typeof data[0] === 'object' &&
+    data[0] !== null &&
+    'credential_fields' in data[0]
+  );
 }
 
 export function Integrations() {
   const { activeProjectId, user } = useAuthStore();
-  const [selectedType, setSelectedType] = useState<'salesforce' | 'sap' | 'webhook'>('webhook');
-  const [sfAuthStrategy, setSfAuthStrategy] = useState<'oauth_webflow' | 'refresh_token' | 'username_password'>('oauth_webflow');
-  const [sapType, setSapType] = useState<'odata' | 'rfc'>('odata');
-  const { register, handleSubmit, reset } = useForm<IntegrationForm>();
+  const isWritable = user?.role === 'master_admin' || user?.role === 'admin_customer';
 
-  // Estados de listagem e ações
+  const [catalog, setCatalog] = useState<ConnectorCatalogItem[]>(FALLBACK_CONNECTOR_CATALOG);
   const [integrations, setIntegrations] = useState<SavedIntegration[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
-  const [editingIntegrationId, setEditingIntegrationId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // Notificações e Modal de Teste Customizado
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showForm, setShowForm] = useState<boolean>(false);
+  const [editingIntegration, setEditingIntegration] = useState<SavedIntegration | null>(null);
+  const [submitting, setSubmitting] = useState<boolean>(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
   const [testModal, setTestModal] = useState<TestModalData>({
     open: false,
     loading: false,
@@ -94,801 +60,391 @@ export function Integrations() {
     systemType: '',
   });
 
-  const showToast = (type: 'success' | 'error', message: string) => {
+  const notify = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 4000);
   };
 
-  /**
-   * Busca as conexões registradas para o tenant no backend.
-   */
-  const fetchIntegrations = useCallback(async () => {
+  const reloadIntegrations = useCallback(async () => {
     try {
-      setLoading(true);
       const res = await api.get('/api/v1/integrations');
-      setIntegrations(res.data);
+      setIntegrations(Array.isArray(res.data) ? res.data : []);
     } catch (err: unknown) {
-      console.error('Erro ao buscar conexões de saída:', err);
-    } finally {
-      setLoading(false);
+      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+      setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar conexões.');
     }
   }, []);
 
   useEffect(() => {
-    fetchIntegrations();
-  }, [fetchIntegrations]);
+    let active = true;
 
-  const handleOAuthConnect = (integrationId: string) => {
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-    const cleanUrl = baseUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-    window.location.href = `${cleanUrl}/api/v1/integrations/${integrationId}/oauth/authorize`;
-  };
+    async function loadInitial() {
+      try {
+        const [catalogRes, integrationsRes] = await Promise.allSettled([
+          api.get('/api/v1/connectors'),
+          api.get('/api/v1/integrations'),
+        ]);
 
-  const handleStartEdit = (integration: SavedIntegration) => {
-    setEditingIntegrationId(integration.id);
-    const sysType = integration.system_type || 'webhook';
-    setSelectedType(sysType);
+        if (!active) return;
 
-    const creds = integration.credentials || {};
-    let sfStrat: 'oauth_webflow' | 'refresh_token' | 'username_password' = 'oauth_webflow';
-    if (sysType === 'salesforce') {
-      if (creds.username) {
-        sfStrat = 'username_password';
-      } else if (creds.refresh_token) {
-        sfStrat = 'refresh_token';
+        if (catalogRes.status === 'fulfilled' && isConnectorCatalog(catalogRes.value.data)) {
+          setCatalog(catalogRes.value.data);
+        }
+
+        if (integrationsRes.status === 'fulfilled') {
+          setIntegrations(
+            Array.isArray(integrationsRes.value.data) ? integrationsRes.value.data : [],
+          );
+          setError(null);
+        } else {
+          setError('Falha ao carregar conexões de saída.');
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     }
-    setSfAuthStrategy(sfStrat);
 
-    if (sysType === 'sap') {
-      setSapType(creds.connection_type === 'rfc' ? 'rfc' : 'odata');
-    }
+    loadInitial();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    reset({
-      name: integration.name,
-      system_type: sysType,
-      url: creds.url || creds.base_url || '',
-      token: (creds as Record<string, string>).token || '',
-      instance_url: creds.instance_url || '',
-      client_id: creds.client_id || '',
-      client_secret: '',
-      refresh_token: creds.refresh_token || '',
-      username: creds.username || '',
-      password: '',
-      service_endpoint: creds.service_endpoint || '',
-      function_module: creds.function_module || '',
-    });
+  const filteredIntegrations = integrations.filter(
+    (item) => String(item.project_id) === String(activeProjectId),
+  );
 
-    showToast('success', `Editando "${integration.name}". Selecione o Sistema Alvo e ajuste as configurações.`);
-  };
-
-  const onSubmit = async (data: IntegrationForm) => {
-    if (!activeProjectId) {
-      showToast('error', 'Selecione ou crie um projeto antes de salvar uma conexão.');
-      return;
-    }
-
+  const handleSave = async (payload: {
+    name: string;
+    system_type: string;
+    credentials: Record<string, string>;
+  }) => {
+    if (!activeProjectId) return;
     setSubmitting(true);
     try {
-      const credentialsPayload: Record<string, unknown> = {};
-
-      if (selectedType === 'webhook') {
-        credentialsPayload.url = data.url;
-        credentialsPayload.token = data.token;
-      } else if (selectedType === 'salesforce') {
-        credentialsPayload.instance_url = data.instance_url;
-        if (sfAuthStrategy === 'oauth_webflow') {
-          credentialsPayload.client_id = data.client_id;
-          credentialsPayload.client_secret = data.client_secret;
-        } else if (sfAuthStrategy === 'refresh_token') {
-          credentialsPayload.client_id = data.client_id;
-          credentialsPayload.client_secret = data.client_secret;
-          credentialsPayload.refresh_token = data.refresh_token;
-        } else {
-          credentialsPayload.username = data.username;
-          credentialsPayload.password = data.password;
-        }
-      } else if (selectedType === 'sap') {
-        credentialsPayload.base_url = data.url;
-        credentialsPayload.connection_type = sapType;
-        if (sapType === 'odata') {
-          credentialsPayload.service_endpoint = data.service_endpoint;
-          credentialsPayload.username = data.username;
-          credentialsPayload.password = data.password;
-        } else {
-          credentialsPayload.function_module = data.function_module;
-        }
-      }
-
-      const finalPayload = {
-        integration: {
-          name: data.name,
-          system_type: selectedType,
-          project_id: activeProjectId,
-          credentials: credentialsPayload
-        }
-      };
-      
-      if (editingIntegrationId) {
-        await api.put(`/api/v1/integrations/${editingIntegrationId}`, finalPayload);
-        showToast('success', 'Conexão de Saída atualizada com sucesso!');
-        setEditingIntegrationId(null);
+      if (editingIntegration) {
+        await api.patch(`/api/v1/integrations/${editingIntegration.id}`, {
+          integration: payload,
+        });
+        notify('success', `Conexão "${payload.name}" atualizada.`);
       } else {
-        await api.post('/api/v1/integrations', finalPayload);
-        showToast('success', 'Conexão de Saída salva e encriptada com sucesso!');
+        await api.post('/api/v1/integrations', {
+          integration: {
+            ...payload,
+            project_id: activeProjectId,
+          },
+        });
+        notify('success', `Conexão "${payload.name}" registrada.`);
       }
-      reset();
-      fetchIntegrations();
+      setShowForm(false);
+      setEditingIntegration(null);
+      await reloadIntegrations();
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      const errorMessage = apiErr.response?.data?.error || apiErr.message || 'Erro desconhecido ao salvar integração';
-      showToast('error', `Erro ao salvar integração: ${errorMessage}`);
+      const apiErr = err as {
+        response?: { data?: { messages?: string[]; error?: string } };
+        message?: string;
+      };
+      const msg =
+        apiErr.response?.data?.messages?.[0] ||
+        apiErr.response?.data?.error ||
+        apiErr.message ||
+        'Erro ao salvar conexão.';
+      notify('error', msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  /**
-   * Executa o teste real de conexão e exibe o Modal Customizado da aplicação.
-   */
-  const handleTestConnection = async (item: SavedIntegration): Promise<void> => {
-    setTestingId(item.id);
+  const handleTestConnection = async (integration: SavedIntegration) => {
+    setTestingId(integration.id);
     setTestModal({
       open: true,
       loading: true,
-      integrationId: item.id,
-      integrationName: item.name,
-      systemType: item.system_type,
+      integrationId: integration.id,
+      integrationName: integration.name,
+      systemType: integration.system_type,
     });
-
     try {
-      const res = await api.post(`/api/v1/integrations/${item.id}/test`);
+      const res = await api.post(`/api/v1/integrations/${integration.id}/test`);
       setTestModal({
         open: true,
         loading: false,
-        integrationId: item.id,
-        integrationName: item.name,
-        systemType: item.system_type,
-        success: res.data.success,
-        message: res.data.message,
-        latency_ms: res.data.latency_ms,
-        tested_at: res.data.tested_at,
-        details: res.data.details,
+        integrationId: integration.id,
+        integrationName: integration.name,
+        systemType: integration.system_type,
+        success: Boolean(res.data?.success),
+        message: res.data?.message || 'Teste concluído.',
+        latency_ms: res.data?.latency_ms,
+        tested_at: res.data?.tested_at,
+        details: res.data?.details,
         rawResponse: res.data,
       });
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: Record<string, unknown> }; message?: string };
-      const rawData = apiErr.response?.data || { error: apiErr.message || 'Falha ao conectar com o gateway de testes' };
+      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
       setTestModal({
         open: true,
         loading: false,
-        integrationId: item.id,
-        integrationName: item.name,
-        systemType: item.system_type,
+        integrationId: integration.id,
+        integrationName: integration.name,
+        systemType: integration.system_type,
         success: false,
-        message: (rawData.error as string) || (rawData.message as string) || 'Falha de conexão',
-        latency_ms: 0,
-        rawResponse: rawData,
+        message:
+          apiErr.response?.data?.error ||
+          apiErr.message ||
+          'Erro inesperado durante handshake.',
       });
     } finally {
       setTestingId(null);
     }
   };
 
-  const confirmDeleteConnection = async (id: string): Promise<void> => {
+  const handleDelete = async (id: string) => {
     try {
       await api.delete(`/api/v1/integrations/${id}`);
-      showToast('success', 'Conexão removida com sucesso!');
-      fetchIntegrations();
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      showToast('error', `Erro ao remover conexão: ${apiErr.message || 'Erro desconhecido'}`);
-    } finally {
       setDeleteConfirmId(null);
+      notify('success', 'Conexão removida.');
+      await reloadIntegrations();
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+      notify('error', apiErr.response?.data?.error || 'Não foi possível excluir a conexão.');
     }
   };
 
+  const handleOAuthConnect = (integrationId: string) => {
+    const cleanUrl = getApiBaseUrl();
+    window.location.href = `${cleanUrl}/api/v1/integrations/${integrationId}/oauth/authorize`;
+  };
+
   return (
-    <div className="max-w-4xl mx-auto space-y-8 relative">
-      
-      {/* Toast Banner Customizado */}
-      {toast && (
-        <div
-          className={`fixed top-20 right-6 z-50 p-4 rounded-xl shadow-2xl border flex items-center gap-3 animate-bounce ${
-            toast.type === 'success'
-              ? 'bg-emerald-900/90 text-emerald-100 border-emerald-700'
-              : 'bg-red-900/90 text-red-100 border-red-700'
-          }`}
-        >
-          {toast.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-          <span className="text-xs font-semibold">{toast.message}</span>
-          <button onClick={() => setToast(null)} className="ml-2 hover:opacity-70 cursor-pointer">
-            <X size={14} />
-          </button>
+    <div className="max-w-6xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
+        <div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Conexões de Saída
+          </h2>
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Conectores ativos do projeto carregados dinamicamente do <code className="font-mono">ConnectorRegistry</code>.
+          </p>
         </div>
-      )}
-
-      {/* Formulário de Criação */}
-      <div className="p-6 bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-gray-800 shadow-sm transition-all duration-200">
-        <h2 className="text-xl font-bold mb-6 border-b border-slate-200 dark:border-gray-800 pb-3 flex items-center gap-2">
-          <RadioIcon className="text-blue-500" /> Fase 1 — Conexões de Saída (Integrations)
-        </h2>
-        {user?.role !== 'master_admin' && user?.role !== 'admin_customer' ? (
-          <div className="p-4 bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900 dark:text-blue-400 rounded-xl mb-6 flex items-start gap-2.5 text-sm">
-            <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">Acesso de Leitura Ativo.</span> Como você possui o perfil de Operador, você pode visualizar e testar as conexões, mas apenas administradores podem criar, editar ou excluir canais de integração.
-            </div>
-          </div>
-        ) : null}
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Nome da Conexão</label>
-              <input
-                {...register('name', { required: true })}
-                disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                placeholder="Ex: Salesforce Prod, SAP ERP, Webhook CRM"
-                className="w-full p-2.5 bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 rounded-lg text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Sistema Alvo</label>
-              <select
-                {...register('system_type')}
-                disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                value={selectedType}
-                onChange={(e) => setSelectedType(e.target.value as 'salesforce' | 'sap' | 'webhook')}
-                className="w-full p-2.5 bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 rounded-lg text-sm focus:outline-none focus:border-blue-500"
-              >
-                <option value="webhook">REST Webhook (Custom)</option>
-                <option value="salesforce">Salesforce CRM</option>
-                <option value="sap">SAP ERP (RFC / OData)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Renderização Condicional por Tipo de Sistema */}
-          {selectedType === 'webhook' && (
-            <div className="p-4 bg-slate-50 dark:bg-gray-950 rounded-lg border border-slate-200 dark:border-gray-800 space-y-4">
-              <h3 className="text-sm font-bold text-slate-700 dark:text-gray-300 flex items-center gap-1.5">
-                <Globe size={16} /> Configurações de Endpoint HTTP REST
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium mb-1">URL Alvo (Target Endpoint)</label>
-                  <input
-                    {...register('url')}
-                    disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                    placeholder="https://api.empresa.com/v1/webhook"
-                    className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Token de Autorização (Bearer / Header Secret)</label>
-                  <input
-                    type="password"
-                    {...register('token')}
-                    disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                    placeholder="••••••••••••••••"
-                    className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {selectedType === 'salesforce' && (
-            <div className="p-4 bg-slate-50 dark:bg-gray-950 rounded-lg border border-slate-200 dark:border-gray-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-700 dark:text-gray-300 flex items-center gap-1.5">
-                  <Database size={16} /> Parâmetros de Autenticação Salesforce
-                </h3>
-                <span className="text-[10px] bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded font-mono">
-                  AES-256 Encrypted
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Estratégia de Conexão Salesforce</label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSfAuthStrategy('oauth_webflow')}
-                    className={`p-2.5 rounded-lg text-xs font-semibold border transition-all text-left ${
-                      sfAuthStrategy === 'oauth_webflow'
-                        ? 'bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/40 dark:border-blue-500 dark:text-blue-300'
-                        : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-600 dark:text-gray-400'
-                    }`}
-                  >
-                    OAuth 2.0 Web Flow
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSfAuthStrategy('username_password')}
-                    className={`p-2.5 rounded-lg text-xs font-semibold border transition-all text-left ${
-                      sfAuthStrategy === 'username_password'
-                        ? 'bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/40 dark:border-blue-500 dark:text-blue-300'
-                        : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-600 dark:text-gray-400'
-                    }`}
-                  >
-                    User / Password (Simples)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSfAuthStrategy('refresh_token')}
-                    className={`p-2.5 rounded-lg text-xs font-semibold border transition-all text-left ${
-                      sfAuthStrategy === 'refresh_token'
-                        ? 'bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/40 dark:border-blue-500 dark:text-blue-300'
-                        : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-600 dark:text-gray-400'
-                    }`}
-                  >
-                    Refresh Token (Headless)
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Salesforce Instance URL / My Domain</label>
-                <input
-                  {...register('instance_url')}
-                  disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                  placeholder="https://suaempresa.my.salesforce.com"
-                  className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                />
-              </div>
-
-              {sfAuthStrategy === 'username_password' ? (
-                <div className="space-y-3 pt-1">
-                  <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg text-xs text-amber-800 dark:text-amber-300">
-                    💡 <strong>Login Direto:</strong> Informe Usuário e Senha + Security Token (ex: <code>minhasenhaToken123</code>). O backend realizará a autenticação SOAP automática sem necessidade de Connected App.
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium mb-1">Usuário (Salesforce Username)</label>
-                      <input
-                        {...register('username')}
-                        disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                        placeholder="usuario@suaempresa.com"
-                        className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium mb-1">Senha + Security Token</label>
-                      <input
-                        type="password"
-                        {...register('password')}
-                        disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                        placeholder="Senha + SecurityToken"
-                        className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Client ID (Consumer Key)</label>
-                    <input
-                      {...register('client_id')}
-                      disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                      placeholder="3MV9xxxxxxxx"
-                      className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Client Secret (Consumer Secret)</label>
-                    <input
-                      type="password"
-                      {...register('client_secret')}
-                      disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                      placeholder="••••••••••••••••"
-                      className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                    />
-                  </div>
-
-                  {sfAuthStrategy === 'refresh_token' && (
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium mb-1">Refresh Token</label>
-                      <input
-                        type="password"
-                        {...register('refresh_token')}
-                        disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                        placeholder="5AEP88xxxxxxxx"
-                        className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {selectedType === 'sap' && (
-            <div className="p-4 bg-slate-50 dark:bg-gray-950 rounded-lg border border-slate-200 dark:border-gray-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-700 dark:text-gray-300 flex items-center gap-1.5">
-                  <Cpu size={16} /> Configurações de Conector SAP (NetWeaver / S4HANA)
-                </h3>
-                <span className="text-[10px] bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded font-mono">
-                  ERP Ready
-                </span>
-              </div>
-
-              <div className="flex gap-4 border-b border-slate-200 dark:border-gray-800 pb-3">
-                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sap_protocol"
-                    value="odata"
-                    checked={sapType === 'odata'}
-                    onChange={() => setSapType('odata')}
-                  />
-                  SAP OData Gateway (REST/JSON)
-                </label>
-                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sap_protocol"
-                    value="rfc"
-                    checked={sapType === 'rfc'}
-                    onChange={() => setSapType('rfc')}
-                  />
-                  SAP NetWeaver RFC (BAPI)
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">URL Base do SAP Gateway / Host</label>
-                <input
-                  {...register('url')}
-                  disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                  placeholder="https://sap-gateway.empresa.com:8000"
-                  className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                />
-              </div>
-
-              {sapType === 'odata' ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Endpoint do Serviço OData</label>
-                    <input
-                      {...register('service_endpoint')}
-                      disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                      placeholder="/sap/opu/odata/sap/API_BUSINESS_PARTNER"
-                      className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Usuário SAP</label>
-                    <input
-                      {...register('username')}
-                      disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                      placeholder="SAP_USER"
-                      className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Senha SAP</label>
-                    <input
-                      type="password"
-                      {...register('password')}
-                      disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                      placeholder="••••••••"
-                      className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-medium mb-1">Nome do Módulo de Função (Function Module / BAPI)</label>
-                  <input
-                    {...register('function_module')}
-                    disabled={user?.role !== 'master_admin' && user?.role !== 'admin_customer'}
-                    placeholder="BAPI_CUSTOMER_CREATEFROMDATA2"
-                    className="w-full p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded text-sm font-mono"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
-            <div className="flex justify-end gap-3 pt-2">
-              {editingIntegrationId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingIntegrationId(null);
-                    reset();
-                  }}
-                  className="px-4 py-2 bg-slate-200 text-slate-700 dark:bg-gray-800 dark:text-gray-300 font-semibold rounded-lg text-sm hover:opacity-90 cursor-pointer"
-                >
-                  Cancelar Edição
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold rounded-lg text-sm shadow-sm transition-all flex items-center gap-2 cursor-pointer"
-              >
-                {submitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                {submitting ? 'Gravando Credenciais...' : editingIntegrationId ? 'Atualizar Conexão' : 'Salvar e Encriptar Conexão'}
-              </button>
-            </div>
-          )}
-        </form>
-      </div>
-
-      {/* Lista de Conexões de Saída Cadastradas */}
-      <div className="p-6 bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-gray-800 shadow-sm">
-        <h3 className="text-lg font-bold mb-4 flex items-center justify-between">
-          <span>Conexões Ativas no Tenant</span>
-          <span className="text-xs text-slate-500 font-normal">
-            Total: {integrations.length} canais
-          </span>
-        </h3>
-
-        {loading ? (
-          <div className="py-8 text-center text-slate-400 text-sm flex items-center justify-center gap-2">
-            <Loader2 className="animate-spin text-blue-500" size={18} /> Carregando lista de integrações...
-          </div>
-        ) : integrations.filter(i => !activeProjectId || i.project_id === activeProjectId).length === 0 ? (
-          <div className="p-8 text-center bg-slate-50 dark:bg-gray-950 rounded-xl border border-dashed border-slate-200 dark:border-gray-800">
-            <ShieldAlert size={32} className="mx-auto text-slate-400 mb-2" />
-            <p className="text-sm font-semibold text-slate-700 dark:text-gray-300">Nenhuma conexão de saída cadastrada.</p>
-            <p className="text-xs text-slate-400 mt-1">Preencha o formulário acima para registrar sua primeira integração.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {integrations.filter(i => !activeProjectId || i.project_id === activeProjectId).map((item) => {
-              const IconComponent = item.system_type === 'salesforce' ? Database : item.system_type === 'sap' ? Cpu : Globe;
-              const typeLabel = item.system_type === 'salesforce' ? 'Salesforce REST/SOAP' : item.system_type === 'sap' ? 'SAP NetWeaver' : 'Webhook Custom';
-              const badgeColors = item.system_type === 'salesforce' 
-                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400' 
-                : item.system_type === 'sap'
-                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400'
-                : 'bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400';
-
-              const displayUrl = item.credentials?.instance_url || item.credentials?.url || item.credentials?.base_url || item.credentials?.service_endpoint || (item.credentials?.username ? `user: ${item.credentials.username}` : 'N/A');
-
-              return (
-                <div key={item.id} className="p-4 bg-slate-50 dark:bg-gray-950 rounded-xl border border-slate-200 dark:border-gray-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-gray-700 transition-colors">
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-lg text-slate-600 dark:text-gray-400">
-                          <IconComponent size={18} />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-1">{item.name}</h4>
-                          <span className={`inline-block text-[9px] px-1.5 py-0.5 font-bold uppercase rounded ${badgeColors} mt-0.5`}>
-                            {typeLabel}
-                          </span>
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-                        ID: {item.id.slice(0, 8)}...
-                      </span>
-                    </div>
-
-                    <div className="pt-2 text-xs space-y-1 text-slate-600 dark:text-gray-400 border-t border-slate-200/50 dark:border-gray-800/50">
-                      <div className="flex justify-between items-center gap-2">
-                        <span className="text-slate-400">Endpoint:</span>
-                        <span className="font-mono text-[10px] truncate max-w-[200px]" title={displayUrl}>{displayUrl}</span>
-                      </div>
-                      {item.credentials?.connection_type && (
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="text-slate-400">Protocolo:</span>
-                          <span className="font-mono text-[10px] uppercase">{item.credentials.connection_type}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-200/50 dark:border-gray-800/50 flex items-center justify-end gap-2">
-                    <button 
-                      onClick={() => handleTestConnection(item)}
-                      disabled={testingId !== null}
-                      className="text-[11px] px-2.5 py-1.5 bg-white hover:bg-slate-100 dark:bg-gray-900 dark:hover:bg-gray-800 text-slate-700 dark:text-gray-300 font-semibold rounded border border-slate-200 dark:border-gray-800 cursor-pointer flex items-center gap-1 transition-colors disabled:opacity-50 mr-auto shadow-xs"
-                    >
-                      {testingId === item.id ? <Loader2 size={12} className="animate-spin text-blue-500" /> : <Zap size={12} className="text-amber-500" />}
-                      {testingId === item.id ? 'Testando...' : 'Testar Conexão'}
-                    </button>
-                    {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
-                      <>
-                        {(item.system_type === 'salesforce' || item.system_type === 'sap') && (
-                          <button 
-                            onClick={() => handleOAuthConnect(item.id)}
-                            className="text-[11px] px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 dark:text-indigo-400 font-semibold rounded border border-indigo-100 dark:border-indigo-900/50 cursor-pointer flex items-center gap-1 transition-colors"
-                          >
-                            Conectar OAuth 2.0
-                          </button>
-                        )}
-                        <button 
-                          onClick={() => handleStartEdit(item)}
-                          className="text-[11px] px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/20 dark:hover:bg-blue-950/40 dark:text-blue-400 font-semibold rounded border border-blue-100 dark:border-blue-900/50 cursor-pointer flex items-center gap-1 transition-colors"
-                        >
-                          Editar
-                        </button>
-                        <button 
-                          onClick={() => setDeleteConfirmId(item.id)}
-                          className="text-[11px] px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-950/20 dark:hover:bg-red-950/40 dark:text-red-400 font-semibold rounded border border-red-100 dark:border-red-900/50 cursor-pointer flex items-center gap-1 transition-colors"
-                        >
-                          <Trash2 size={12} /> Excluir
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        {isWritable && !showForm && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingIntegration(null);
+              setShowForm(true);
+            }}
+            className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] hover:opacity-90 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer self-start"
+          >
+            <Plus size={15} />
+            <span>Nova Conexão</span>
+          </button>
         )}
       </div>
 
-      {/* Modal Customizado de Teste de Conexão (Sem Alert Nativo) */}
-      {testModal.open && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-2xl border border-slate-200 dark:border-gray-800 shadow-2xl max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            
-            {/* Header do Modal */}
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-xl">
-                  <Activity size={20} />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base">{testModal.integrationName}</h3>
-                  <p className="text-xs text-slate-400 font-mono uppercase">{testModal.systemType} Handshake Test</p>
-                </div>
+      {/* Read-Only Banner for regular role */}
+      {!isWritable && (
+        <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 flex items-center gap-3 text-xs">
+          <ShieldAlert size={16} style={{ color: 'var(--state-warn)' }} className="flex-shrink-0" />
+          <div>
+            <span className="font-semibold text-[var(--ink-primary)]">Acesso de Leitura Ativo.</span>{' '}
+            <span className="text-[var(--ink-secondary)]">
+              Operadores regulares visualizam conexões sem permissão de criação, edição ou remoção.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Feedback */}
+      {toast && (
+        <div
+          role="status"
+          className="border px-4 py-3 flex items-center gap-2.5 text-xs font-mono"
+          style={{
+            borderColor: toast.type === 'success' ? 'var(--state-success)' : 'var(--state-danger)',
+            color: toast.type === 'success' ? 'var(--state-success)' : 'var(--state-danger)',
+          }}
+        >
+          {toast.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      {/* Dynamic Form */}
+      {showForm && isWritable && (
+        <ConnectorForm
+          key={editingIntegration?.id || 'new'}
+          catalog={catalog}
+          editingIntegration={editingIntegration}
+          submitting={submitting}
+          onSubmit={handleSave}
+          onCancel={() => {
+            setShowForm(false);
+            setEditingIntegration(null);
+          }}
+        />
+      )}
+
+      {/* Loading Skeleton */}
+      {loading && (
+        <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
+          {[1, 2, 3].map((row) => (
+            <div key={row} className="p-4 bg-[var(--bg-surface)] animate-pulse flex justify-between">
+              <div className="space-y-2">
+                <div className="h-3 w-40 bg-[var(--bg-elevated)]" />
+                <div className="h-2.5 w-64 bg-[var(--bg-elevated)]" />
               </div>
-              <button
-                onClick={() => setTestModal(prev => ({ ...prev, open: false }))}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-gray-800 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
+              <div className="h-7 w-28 bg-[var(--bg-elevated)]" />
             </div>
+          ))}
+        </div>
+      )}
 
-            {/* Corpo com Indicadores ao Vivo */}
-            <div className="space-y-4">
-              {testModal.loading ? (
-                <div className="py-8 text-center space-y-3">
-                  <Loader2 className="animate-spin text-blue-600 mx-auto" size={36} />
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                    Realizando teste de handshake com o canal de saída...
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    Validando DNS, rota de rede e autenticação de credenciais encriptadas.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* Status Banner */}
+      {error && (
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={15} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && !error && filteredIntegrations.length === 0 && (
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
+          <div className="font-mono text-xs uppercase tracking-widest text-[var(--ink-muted)]">
+            NENHUM CONECTOR CONFIGURADO NESTE PROJETO
+          </div>
+          <p className="text-sm text-[var(--ink-secondary)] max-w-md mx-auto">
+            Cadastre um endpoint HTTP Webhook, uma tabela Supabase PostgREST ou um canal Slack para
+            despachar eventos transformados.
+          </p>
+        </div>
+      )}
+
+      {/* Integrations Catalog Table / Rows */}
+      {!loading && filteredIntegrations.length > 0 && (
+        <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          {filteredIntegrations.map((integration, idx) => {
+            const catalogEntry = catalog.find((c) => c.key === integration.system_type);
+            const meta = getConnectorMeta(integration.system_type, idx);
+            const supportsOAuth = catalogEntry?.auth_types?.includes('oauth2');
+            const previewEntries = Object.entries(integration.credentials || {}).filter(
+              ([, val]) => val !== undefined && val !== '',
+            );
+
+            return (
+              <div
+                key={integration.id}
+                className="flex flex-col md:flex-row md:items-stretch justify-between"
+              >
+                <div className="flex items-stretch min-w-0 flex-1">
                   <div
-                    className={`p-4 rounded-xl border flex items-start gap-3 ${
-                      testModal.success
-                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300'
-                        : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/80 text-red-800 dark:text-red-300'
-                    }`}
-                  >
-                    {testModal.success ? (
-                      <CheckCircle2 size={22} className="text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertCircle size={22} className="text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                    className="w-2 flex-shrink-0"
+                    style={{ backgroundColor: meta.color }}
+                    aria-hidden="true"
+                  />
+                  <div className="p-4 sm:p-5 min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 border border-[var(--border-hairline)] text-[var(--ink-secondary)]">
+                        {catalogEntry?.label || integration.system_type.toUpperCase()}
+                      </span>
+                      <h3 className="text-sm font-semibold text-[var(--ink-primary)] truncate">
+                        {integration.name}
+                      </h3>
+                    </div>
+
+                    {previewEntries.length > 0 && (
+                      <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-[var(--ink-secondary)]">
+                        {previewEntries.slice(0, 4).map(([k, v]) => (
+                          <span key={k} className="truncate max-w-xs">
+                            <span className="text-[var(--ink-muted)]">{k}:</span> {v}
+                          </span>
+                        ))}
+                      </div>
                     )}
-                    <div>
-                      <h4 className="font-extrabold text-sm">
-                        {testModal.success ? 'Canal Conectado com Sucesso' : 'Falha na Conexão de Teste'}
-                      </h4>
-                      <p className="text-xs mt-1 leading-relaxed">{testModal.message}</p>
-                    </div>
                   </div>
+                </div>
 
-                  {/* Tabela de Detalhes da Conexão */}
-                  <div className="bg-slate-50 dark:bg-gray-950 p-4 rounded-xl border border-slate-200 dark:border-gray-800 space-y-2 font-mono text-xs">
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-gray-800">
-                      <span className="text-slate-400">Latência do Handshake:</span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                        <Zap size={12} /> {testModal.latency_ms} ms
-                      </span>
-                    </div>
+                {/* Actions */}
+                <div className="px-4 py-3 md:py-4 border-t md:border-t-0 md:border-l border-[var(--border-hairline)] flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={testingId === integration.id}
+                    onClick={() => handleTestConnection(integration)}
+                    className="px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--hub-supabase)] text-[var(--ink-primary)] font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {testingId === integration.id ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Zap size={12} />
+                    )}
+                    <span>Testar Conexão</span>
+                  </button>
 
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-gray-800">
-                      <span className="text-slate-400">Data / Hora da Validação:</span>
-                      <span className="text-slate-700 dark:text-slate-300">
-                        {testModal.tested_at ? new Date(testModal.tested_at).toLocaleTimeString('pt-BR') : 'Agora'}
-                      </span>
-                    </div>
+                  {isWritable && supportsOAuth && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthConnect(integration.id)}
+                      className="px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--hub-salesforce)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound size={12} />
+                      <span>OAuth2</span>
+                    </button>
+                  )}
 
-                    {testModal.details && Object.entries(testModal.details).map(([key, val]) => (
-                      <div key={key} className="flex justify-between items-center pt-1">
-                        <span className="text-slate-400 capitalize">{key.replace('_', ' ')}:</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[220px]">
-                          {val}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  {isWritable && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingIntegration(integration);
+                          setShowForm(true);
+                        }}
+                        className="px-3 py-1.5 border border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Edit3 size={12} />
+                        <span>Editar</span>
+                      </button>
 
-                  {/* Payload Completo de Resposta JSON da API */}
-                  {testModal.rawResponse && (
-                    <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-gray-800">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-                        <span className="flex items-center gap-1.5"><Code size={14} className="text-blue-500" /> Payload de Resposta da API</span>
-                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {testModal.success ? 'HTTP 200 OK' : 'HTTP Error Response'}
-                        </span>
-                      </div>
-                      <pre className="p-3 bg-slate-950 text-emerald-400 font-mono text-[11px] rounded-xl border border-slate-800/80 overflow-x-auto max-h-48 shadow-inner">
-                        {JSON.stringify(testModal.rawResponse, null, 2)}
-                      </pre>
-                    </div>
+                      {deleteConfirmId === integration.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(integration.id)}
+                            className="px-3 py-1.5 bg-[var(--state-danger)] text-white font-mono text-[11px] uppercase tracking-wider cursor-pointer"
+                          >
+                            Sim, Remover
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(null)}
+                            className="px-2.5 py-1.5 border border-[var(--border-hairline)] font-mono text-[11px] uppercase text-[var(--ink-secondary)] cursor-pointer"
+                          >
+                            Não
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmId(integration.id)}
+                          className="px-3 py-1.5 border border-[var(--border-hairline)] hover:border-[var(--state-danger)] text-[var(--ink-secondary)] hover:text-[var(--state-danger)] font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                          <span>Excluir</span>
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
-              )}
-            </div>
-
-            {/* Footer do Modal */}
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-200 dark:border-gray-800">
-              {!testModal.loading && (
-                <button
-                  onClick={() => {
-                    const found = integrations.find(i => i.id === testModal.integrationId);
-                    if (found) handleTestConnection(found);
-                  }}
-                  className="px-4 py-2 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw size={14} /> Re-testar Handshake
-                </button>
-              )}
-              <button
-                onClick={() => setTestModal(prev => ({ ...prev, open: false }))}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shadow-sm cursor-pointer"
-              >
-                Concluído
-              </button>
-            </div>
-
-          </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Modal Customizado de Confirmação de Exclusão */}
-      {deleteConfirmId && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-2xl border border-slate-200 dark:border-gray-800 shadow-2xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center gap-3 text-red-600">
-              <AlertCircle size={24} />
-              <h3 className="font-extrabold text-base">Remover Conexão de Saída?</h3>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Tem certeza que deseja excluir esta conexão? Mapeamentos de dados atrelados a ela podem parar de funcionar.
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setDeleteConfirmId(null)}
-                className="px-4 py-2 bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-slate-300 font-semibold rounded-lg text-xs cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => confirmDeleteConnection(deleteConfirmId)}
-                className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg text-xs cursor-pointer shadow-sm"
-              >
-                Sim, Remover
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
+      <ConnectionTestModal
+        modal={testModal}
+        onClose={() => setTestModal((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

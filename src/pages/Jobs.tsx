@@ -1,23 +1,23 @@
+// src/pages/Jobs.tsx
 import { useState, useEffect, useCallback } from 'react';
+import { RefreshCw, AlertCircle, X } from 'lucide-react';
 import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
-import { 
-  RefreshCw, 
-  ListOrdered, 
-  CheckCircle2, 
-  XCircle, 
-  AlertCircle, 
-  Loader2,
-  FileText
-} from 'lucide-react';
 
 interface Job {
-  id: number;
+  id: number | string;
   status: string;
   error_message: string | null;
-  event_id: number;
+  event_id: number | string;
   created_at: string;
   updated_at: string;
+}
+
+function jobStatusColor(status: string): string {
+  const s = status.toUpperCase();
+  if (s === 'SUCCESS') return 'var(--state-success)';
+  if (s === 'FAILED') return 'var(--state-danger)';
+  return 'var(--state-warn)';
 }
 
 export function Jobs() {
@@ -26,33 +26,33 @@ export function Jobs() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtros
   const [statusFilter, setStatusFilter] = useState<string>('');
-
-  // Polling e Refresh
   const [refreshInterval, setRefreshInterval] = useState<number>(0);
   const [manualRefreshing, setManualRefreshing] = useState(false);
-
-  // Modal para exibir erro do Job
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
 
-  const fetchJobs = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const params: Record<string, string> = {};
-      if (statusFilter) params.status = statusFilter;
+  const fetchJobs = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const params: Record<string, string> = {};
+        if (statusFilter) params.status = statusFilter;
 
-      const res = await api.get('/api/v1/jobs', { params });
-      setJobs(res.data);
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar fila de despachos.');
-    } finally {
-      setLoading(false);
-      setManualRefreshing(false);
-    }
-  }, [statusFilter]);
+        const res = await api.get('/api/v1/jobs', { params });
+        setJobs(Array.isArray(res.data) ? res.data : res.data?.data || []);
+      } catch (err: unknown) {
+        const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+        setError(
+          apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar fila de despachos.',
+        );
+      } finally {
+        setLoading(false);
+        setManualRefreshing(false);
+      }
+    },
+    [statusFilter],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -79,171 +79,157 @@ export function Jobs() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 dark:border-gray-800 pb-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-gray-100">
-            <ListOrdered className="text-blue-600" size={24} /> Fila de Despachos (Jobs)
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Fila de Despachos (Jobs)
           </h2>
-          <p className="text-sm text-slate-400 dark:text-gray-500">
-            Acompanhe o estado de execução dos despachos e logs de erros de integrações externas.
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Status de entrega assíncrona executada pelo Solid Queue para cada conector ativo.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium">Atualizar:</span>
-            <select
-              value={refreshInterval}
-              onChange={(e) => setRefreshInterval(Number(e.target.value))}
-              className="text-xs bg-transparent text-slate-700 dark:text-gray-300 outline-none cursor-pointer border-none font-bold"
-            >
-              <option value={0}>Manual</option>
-              <option value={10}>A cada 10s</option>
-              <option value={30}>A cada 30s</option>
-              <option value={60}>A cada 60s</option>
-            </select>
-          </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Intervalo de atualização"
+            value={refreshInterval}
+            onChange={(e) => setRefreshInterval(Number(e.target.value))}
+            className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-3 py-2 font-mono text-xs text-[var(--ink-primary)] outline-none"
+          >
+            <option value={0}>Manual</option>
+            <option value={10}>Auto 10s</option>
+            <option value={30}>Auto 30s</option>
+            <option value={60}>Auto 60s</option>
+          </select>
 
           <button
+            type="button"
             onClick={handleManualRefresh}
             disabled={loading || manualRefreshing}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
+            className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] disabled:opacity-50 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
           >
             <RefreshCw size={13} className={manualRefreshing ? 'animate-spin' : ''} />
-            Recarregar
+            <span>Recarregar</span>
           </button>
         </div>
       </div>
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-3 bg-white dark:bg-gray-900 p-4 rounded-xl border border-slate-200 dark:border-gray-800/60 shadow-xs">
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 tracking-wider">Filtrar por Status</span>
+      <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 flex items-end gap-4">
+        <div className="min-w-[180px]">
+          <label
+            htmlFor="jobs-status-filter"
+            className="block font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-1"
+          >
+            STATUS DO JOB
+          </label>
           <select
+            id="jobs-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-md p-1.5 text-xs outline-none focus:border-blue-500 text-slate-800 dark:text-gray-200"
+            className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-1.5 font-mono text-xs text-[var(--ink-primary)] outline-none"
           >
             <option value="">Todos</option>
-            <option value="SUCCESS">SUCCESS (Sucesso)</option>
-            <option value="FAILED">FAILED (Falhou)</option>
+            <option value="SUCCESS">SUCCESS</option>
+            <option value="FAILED">FAILED</option>
           </select>
         </div>
       </div>
 
-      {/* Tabela de Jobs */}
-      {loading && jobs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-400 dark:text-gray-500 gap-2">
-          <Loader2 size={32} className="animate-spin text-blue-600" />
-          <span className="text-sm">Buscando fila de despachos...</span>
-        </div>
-      ) : error ? (
-        <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl text-red-600 dark:text-red-400 text-sm">
-          {error}
-        </div>
-      ) : jobs.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs">
-          <ListOrdered className="mx-auto text-slate-300 dark:text-gray-700 mb-3" size={36} />
-          <p className="text-slate-500 dark:text-gray-400 font-medium">Nenhum job de despacho encontrado</p>
-          <p className="text-xs text-slate-400 dark:text-gray-500 mt-1">Os jobs aparecem após o recebimento de eventos elegíveis para despacho.</p>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-gray-900 rounded-xl border border-slate-200 dark:border-gray-800 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-gray-800/40 text-slate-500 dark:text-gray-400 text-[10px] uppercase font-bold tracking-wider border-b border-slate-200 dark:border-gray-800">
-                  <th className="py-3 px-4">Job ID</th>
-                  <th className="py-3 px-4">Event ID</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Mensagem de Erro</th>
-                  <th className="py-3 px-4">Data/Hora Execução</th>
-                  <th className="py-3 px-4 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-gray-800/50 text-sm">
-                {jobs.map((j) => (
-                  <tr key={j.id} className="hover:bg-slate-50/50 dark:hover:bg-gray-800/20 transition-colors">
-                    <td className="py-3.5 px-4 font-mono text-xs text-slate-400 dark:text-gray-500">#{j.id}</td>
-                    <td className="py-3.5 px-4 font-mono text-xs text-blue-600 dark:text-blue-400">Event #{j.event_id}</td>
-                    <td className="py-3.5 px-4">
-                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                        j.status === 'SUCCESS' 
-                          ? 'bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400 border border-green-200/55 dark:border-green-900/40' 
-                          : j.status === 'FAILED'
-                            ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border border-red-200/55 dark:border-red-900/40'
-                            : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border border-amber-200/55 dark:border-amber-900/40'
-                      }`}>
-                        {j.status === 'SUCCESS' && <CheckCircle2 size={10} />}
-                        {j.status === 'FAILED' && <XCircle size={10} />}
-                        {j.status !== 'SUCCESS' && j.status !== 'FAILED' && <AlertCircle size={10} />}
-                        {j.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 max-w-xs truncate text-xs text-slate-500 dark:text-gray-400 font-mono">
-                      {j.error_message || <span className="text-slate-300 dark:text-gray-700">-</span>}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-400 dark:text-gray-500">
-                      {new Date(j.created_at).toLocaleString('pt-BR')}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {j.error_message ? (
-                        <button
-                          onClick={() => setSelectedJob(j)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                        >
-                          <FileText size={13} /> Ver Erro
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-300 dark:text-gray-700">-</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {error && (
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Modal de Detalhe de Erro do Job */}
+      {!error && !loading && jobs.length === 0 && (
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
+          <div className="font-mono text-xs uppercase tracking-widest text-[var(--ink-muted)]">
+            NENHUM JOB DE DESPACHO ENCONTRADO
+          </div>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            Os registros de despacho aparecem automaticamente após o processamento de eventos mapeados.
+          </p>
+        </div>
+      )}
+
+      {jobs.length > 0 && (
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+                <th className="py-3 px-4">Job ID</th>
+                <th className="py-3 px-4">Event ID</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Retorno / Log</th>
+                <th className="py-3 px-4">Execução</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] text-xs">
+              {jobs.map((job) => (
+                <tr key={job.id} className="hover:bg-[var(--bg-elevated)]/60 transition-colors">
+                  <td className="py-3 px-4 font-mono text-[var(--ink-primary)] tabular-nums">
+                    #{job.id}
+                  </td>
+                  <td className="py-3 px-4 font-mono text-[var(--ink-secondary)] tabular-nums">
+                    {job.event_id}
+                  </td>
+                  <td className="py-3 px-4">
+                    <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase">
+                      <span
+                        className="w-2 h-2 inline-block"
+                        style={{ backgroundColor: jobStatusColor(job.status) }}
+                      />
+                      <span>{job.status}</span>
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 font-mono text-[11px] text-[var(--ink-secondary)] max-w-md truncate">
+                    {job.error_message ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedJob(job)}
+                        className="text-left hover:text-[var(--ink-primary)] underline cursor-pointer truncate max-w-md block"
+                      >
+                        {job.error_message}
+                      </button>
+                    ) : (
+                      <span className="text-[var(--ink-muted)]">—</span>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 font-mono text-[var(--ink-muted)] tabular-nums">
+                    {new Date(job.created_at).toLocaleString('pt-BR')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {selectedJob && (
-        <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl w-full max-w-xl shadow-xl overflow-hidden flex flex-col">
-            <div className="p-5 border-b border-slate-200 dark:border-gray-800 flex justify-between items-center bg-slate-50 dark:bg-gray-900">
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                Detalhes de Falha do Job #{selectedJob.id}
-              </h3>
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]">
+            <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
+              <div className="font-mono text-xs uppercase tracking-widest">
+                LOG DO JOB #{selectedJob.id}
+              </div>
               <button
+                type="button"
                 onClick={() => setSelectedJob(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer text-sm font-semibold p-1"
+                aria-label="Fechar log"
+                className="p-1.5 border border-[var(--border-hairline)] cursor-pointer"
               >
-                ✕ Fechar
+                <X size={14} />
               </button>
             </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 block mb-1">Evento Relacionado</span>
-                <span className="font-mono text-xs text-blue-600 dark:text-blue-400">Event #{selectedJob.event_id}</span>
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 block mb-1">Data de Ocorrência</span>
-                <span className="text-xs text-slate-600 dark:text-gray-300">{new Date(selectedJob.created_at).toLocaleString('pt-BR')}</span>
-              </div>
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 block">Mensagem Detalhada da Exceção</span>
-                <pre className="p-4 bg-red-50 dark:bg-red-950/10 border border-red-100 dark:border-red-950/30 rounded-lg text-red-600 dark:text-red-400 text-xs font-mono overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                  {selectedJob.error_message}
-                </pre>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 dark:border-gray-800 bg-slate-50 dark:bg-gray-900 flex justify-end">
-              <button
-                onClick={() => setSelectedJob(null)}
-                className="bg-slate-200 hover:bg-slate-300 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-colors"
-              >
-                Voltar
-              </button>
+            <div className="p-5">
+              <pre className="p-4 bg-[var(--bg-ground)] border border-[var(--border-hairline)] font-mono text-xs whitespace-pre-wrap text-[var(--ink-primary)]">
+                {selectedJob.error_message}
+              </pre>
             </div>
           </div>
         </div>

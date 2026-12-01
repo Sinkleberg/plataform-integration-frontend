@@ -1,30 +1,31 @@
+// src/pages/Dashboard.tsx
 import { useState, useEffect, useCallback } from 'react';
+import { RefreshCw, AlertCircle } from 'lucide-react';
 import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
-import { 
-  RefreshCw, 
-  Activity, 
-  Layers, 
-  Zap, 
-  TrendingUp, 
-  Radio, 
-  Loader2 
-} from 'lucide-react';
+import { PulsarCanvas } from '@/components/PulsarCanvas';
 
 interface EventDetail {
-  id: number;
+  id: number | string;
   external_id: string;
   event_type: string;
   status: string;
-  project_id: number;
+  project_id: number | string;
   created_at: string;
 }
 
 interface Job {
-  id: number;
+  id: number | string;
   status: string;
-  event_id: number;
+  event_id: number | string;
   created_at: string;
+}
+
+function statusDot(status: string): string {
+  const s = status.toUpperCase();
+  if (s === 'SUCCESS') return 'var(--state-success)';
+  if (s === 'FAILED') return 'var(--state-danger)';
+  return 'var(--state-warn)';
 }
 
 export function Dashboard() {
@@ -33,39 +34,47 @@ export function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Dados consolidados
   const [events, setEvents] = useState<EventDetail[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [integrationsCount, setIntegrationsCount] = useState(0);
 
-  const fetchDashboardData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      // 1. Busca eventos
-      const resEvents = await api.get('/api/v1/events');
-      const eventsList = Array.isArray(resEvents.data) ? resEvents.data : (resEvents.data?.data || []);
-      const filteredEvents = eventsList.filter((e: { project_id: string | number }) => String(e.project_id) === String(activeProjectId));
-      setEvents(filteredEvents);
+  const fetchDashboardData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const [resEvents, resInts, resJobs] = await Promise.all([
+          api.get('/api/v1/events'),
+          api.get('/api/v1/integrations'),
+          api.get('/api/v1/jobs'),
+        ]);
 
-      // 2. Busca integrations
-      const resInts = await api.get('/api/v1/integrations');
-      const intsList = Array.isArray(resInts.data) ? resInts.data : (resInts.data?.data || []);
-      const filteredInts = intsList.filter((i: { project_id: string | number }) => String(i.project_id) === String(activeProjectId));
-      setIntegrationsCount(filteredInts.length);
+        const eventsList = Array.isArray(resEvents.data)
+          ? resEvents.data
+          : resEvents.data?.data || [];
+        const filteredEvents = eventsList.filter(
+          (e: { project_id: string | number }) => String(e.project_id) === String(activeProjectId),
+        );
+        setEvents(filteredEvents);
 
-      // 3. Busca jobs
-      const resJobs = await api.get('/api/v1/jobs');
-      const jobsList = Array.isArray(resJobs.data) ? resJobs.data : (resJobs.data?.data || []);
-      setJobs(jobsList);
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar métricas.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [activeProjectId]);
+        const intsList = Array.isArray(resInts.data) ? resInts.data : resInts.data?.data || [];
+        const filteredInts = intsList.filter(
+          (i: { project_id: string | number }) => String(i.project_id) === String(activeProjectId),
+        );
+        setIntegrationsCount(filteredInts.length);
+
+        const jobsList = Array.isArray(resJobs.data) ? resJobs.data : resJobs.data?.data || [];
+        setJobs(jobsList);
+      } catch (err: unknown) {
+        const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+        setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar métricas.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeProjectId],
+  );
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -84,182 +93,180 @@ export function Dashboard() {
     fetchDashboardData(true);
   };
 
-  // Cálculo de Métricas base
   const totalEvents = events.length;
-  const successEvents = events.filter((e) => e.status === 'SUCCESS').length;
-  const pendingEvents = events.filter((e) => e.status === 'PENDING').length;
-
+  const successEvents = events.filter((e) => e.status.toUpperCase() === 'SUCCESS').length;
   const successRate = totalEvents > 0 ? Math.round((successEvents / totalEvents) * 100) : 100;
 
-  // Filtragem de jobs relativos a este projeto
-  const projectEventIds = events.map((e) => e.id);
-  const projectJobs = jobs.filter((j) => projectEventIds.includes(j.event_id));
+  const projectEventIds = new Set(events.map((e) => String(e.id)));
+  const projectJobs = jobs.filter((j) => projectEventIds.has(String(j.event_id)));
+  const pendingJobsCount = projectJobs.filter(
+    (j) => j.status.toUpperCase() !== 'SUCCESS' && j.status.toUpperCase() !== 'FAILED',
+  ).length;
 
-  // Contagem de jobs pendentes
-  const pendingJobsCount = projectJobs.filter((j) => j.status !== 'SUCCESS' && j.status !== 'FAILED').length;
-
-  // Recentes (5 últimos)
   const recentEvents = events.slice(0, 5);
   const recentJobs = projectJobs.slice(0, 5);
 
+  const isDark =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-40 text-slate-400 dark:text-gray-500 gap-2">
-        <Loader2 size={32} className="animate-spin text-blue-600" />
-        <span className="text-sm">Carregando painel de métricas...</span>
+      <div className="max-w-6xl mx-auto space-y-6 animate-pulse">
+        <div className="h-10 w-64 bg-[var(--bg-elevated)]" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-[var(--border-hairline)]">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-24 p-5 bg-[var(--bg-surface)] border-r border-[var(--border-hairline)]" />
+          ))}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex justify-between items-center border-b border-slate-200 dark:border-gray-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-gray-100">
-            <TrendingUp className="text-blue-600" size={24} /> Dashboard & Métricas
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Dashboard & Métricas
           </h2>
-          <p className="text-sm text-slate-400 dark:text-gray-500">
-            Visão geral da saúde de transmissão e taxas de sucesso das suas conexões.
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Telemetria operacional do projeto ativo em posição fixa.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleRefresh}
           disabled={refreshing}
-          className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
+          className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] disabled:opacity-50 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer self-start"
         >
           <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
-          Sincronizar
+          <span>Atualizar</span>
         </button>
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl text-red-600 dark:text-red-400 text-sm">
-          {error}
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Grid de Cartões de Métricas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        
-        {/* Total Eventos */}
-        <div className="p-5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs flex items-center gap-4">
-          <div className="p-3 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 rounded-lg">
-            <Layers size={22} />
+      {/* Fixed-Position 4-Cell Telemetry Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[var(--border-hairline)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="p-5">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+            Total de Eventos
           </div>
-          <div>
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium block">Total de Eventos</span>
-            <span className="text-2xl font-black text-slate-800 dark:text-white">{totalEvents}</span>
+          <div className="font-display text-4xl font-bold tabular-nums mt-2 text-[var(--ink-primary)]">
+            {totalEvents}
           </div>
         </div>
-
-        {/* Taxa de Entregabilidade */}
-        <div className="p-5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs flex items-center gap-4">
-          <div className={`p-3 rounded-lg ${
-            successRate >= 90 
-              ? 'bg-green-50 dark:bg-green-950/30 text-green-600 dark:text-green-400' 
-              : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400'
-          }`}>
-            <Zap size={22} />
+        <div className="p-5">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+            Taxa de Sucesso
           </div>
-          <div>
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium block">Sucesso do Pipeline</span>
-            <span className="text-2xl font-black text-slate-800 dark:text-white">{successRate}%</span>
+          <div
+            className="font-display text-4xl font-bold tabular-nums mt-2"
+            style={{ color: successRate >= 80 ? 'var(--state-success)' : 'var(--state-danger)' }}
+          >
+            {successRate}%
           </div>
         </div>
-
-        {/* Jobs Pendentes */}
-        <div className="p-5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs flex items-center gap-4">
-          <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 rounded-lg">
-            <Activity size={22} />
+        <div className="p-5">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+            Conexões Ativas
           </div>
-          <div>
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium block">Jobs na Fila (Aguardando)</span>
-            <span className="text-2xl font-black text-slate-800 dark:text-white">{pendingJobsCount || pendingEvents}</span>
+          <div className="font-display text-4xl font-bold tabular-nums mt-2 text-[var(--ink-primary)]">
+            {integrationsCount}
           </div>
         </div>
-
-        {/* Conexões de Saída */}
-        <div className="p-5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs flex items-center gap-4">
-          <div className="p-3 bg-slate-50 dark:bg-gray-800 text-slate-600 dark:text-gray-300 rounded-lg">
-            <Radio size={22} />
+        <div className="p-5">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+            Jobs Pendentes
           </div>
-          <div>
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium block">Conexões Configuradas</span>
-            <span className="text-2xl font-black text-slate-800 dark:text-white">{integrationsCount}</span>
+          <div className="font-display text-4xl font-bold tabular-nums mt-2 text-[var(--ink-primary)]">
+            {pendingJobsCount}
           </div>
         </div>
       </div>
 
-      {/* Divisor Detalhado */}
+      {/* Compact Pulsar Strip */}
+      <div className="border border-[var(--border-hairline)] bg-[var(--bg-ground)] p-4">
+        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-2">
+          <span>PIPELINE WAVEFORM // SOLID QUEUE</span>
+          <span className="tabular-nums">{projectJobs.length} DISPATCHES TRACKED</span>
+        </div>
+        <PulsarCanvas darkMode={isDark} compact />
+      </div>
+
+      {/* Recent Events & Recent Jobs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* Recentes na Mesa de Eventos */}
-        <div className="bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-slate-100 dark:border-gray-800 pb-2">
-            <h3 className="font-bold text-sm text-slate-700 dark:text-gray-300">
-              Eventos Recentes
-            </h3>
-            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500">Últimos 5</span>
+        <section className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          <div className="px-4 py-3 border-b border-[var(--border-hairline)] font-mono text-[11px] uppercase tracking-widest text-[var(--ink-secondary)]">
+            EVENTOS RECENTES
           </div>
-
           {recentEvents.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-6">Nenhum evento registrado.</p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-gray-800/40">
-              {recentEvents.map((e) => (
-                <div key={e.id} className="py-2.5 flex justify-between items-center gap-3">
-                  <div>
-                    <span className="font-mono text-[11px] text-slate-400">#{e.id}</span>
-                    <span className="font-semibold text-xs text-slate-700 dark:text-gray-200 ml-1.5">{e.external_id}</span>
-                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">{e.event_type}</p>
-                  </div>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                    e.status === 'SUCCESS' ? 'bg-green-100 text-green-700 dark:bg-green-950/20 dark:text-green-400' : e.status === 'FAILED' ? 'bg-red-100 text-red-700 dark:bg-red-950/20 dark:text-red-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                  }`}>
-                    {e.status}
-                  </span>
-                </div>
-              ))}
+            <div className="p-6 text-xs text-[var(--ink-muted)] font-mono">
+              Nenhum evento recente.
             </div>
+          ) : (
+            <ul className="divide-y divide-[var(--border-hairline)]">
+              {recentEvents.map((evt) => (
+                <li
+                  key={evt.id}
+                  className="px-4 py-3 flex items-center justify-between gap-3 text-xs font-mono"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[var(--ink-primary)] truncate">{evt.external_id}</div>
+                    <div className="text-[11px] text-[var(--ink-muted)]">{evt.event_type}</div>
+                  </div>
+                  <span className="inline-flex items-center gap-2 uppercase text-[11px] shrink-0">
+                    <span
+                      className="w-2 h-2 inline-block"
+                      style={{ backgroundColor: statusDot(evt.status) }}
+                    />
+                    <span>{evt.status}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
 
-        {/* Fila de despachos recentes */}
-        <div className="bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-slate-100 dark:border-gray-800 pb-2">
-            <h3 className="font-bold text-sm text-slate-700 dark:text-gray-300">
-              Logs da Fila de Despachos (Jobs)
-            </h3>
-            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500">Últimos 5</span>
+        <section className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          <div className="px-4 py-3 border-b border-[var(--border-hairline)] font-mono text-[11px] uppercase tracking-widest text-[var(--ink-secondary)]">
+            DESPACHOS RECENTES
           </div>
-
           {recentJobs.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-6">Nenhum despacho em processamento.</p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-gray-800/40">
-              {recentJobs.map((j) => (
-                <div key={j.id} className="py-2.5 flex justify-between items-center gap-3">
-                  <div>
-                    <span className="font-semibold text-xs text-slate-700 dark:text-gray-200">Job #{j.id}</span>
-                    <span className="text-[10px] text-slate-400 ml-2">Evento #{j.event_id}</span>
-                    <p className="text-[10px] text-slate-400 mt-0.5">{new Date(j.created_at).toLocaleTimeString('pt-BR')}</p>
-                  </div>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                    j.status === 'SUCCESS' 
-                      ? 'bg-green-100 text-green-700 dark:bg-green-950/20 dark:text-green-400' 
-                      : j.status === 'FAILED'
-                        ? 'bg-red-100 text-red-700 dark:bg-red-950/20 dark:text-red-400' 
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                  }`}>
-                    {j.status}
-                  </span>
-                </div>
-              ))}
+            <div className="p-6 text-xs text-[var(--ink-muted)] font-mono">
+              Nenhum job registrado para este projeto.
             </div>
+          ) : (
+            <ul className="divide-y divide-[var(--border-hairline)]">
+              {recentJobs.map((job) => (
+                <li
+                  key={job.id}
+                  className="px-4 py-3 flex items-center justify-between gap-3 text-xs font-mono"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[var(--ink-primary)] tabular-nums">Job #{job.id}</div>
+                    <div className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      {new Date(job.created_at).toLocaleString('pt-BR')}
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-2 uppercase text-[11px] shrink-0">
+                    <span
+                      className="w-2 h-2 inline-block"
+                      style={{ backgroundColor: statusDot(job.status) }}
+                    />
+                    <span>{job.status}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

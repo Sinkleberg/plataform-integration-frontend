@@ -1,72 +1,226 @@
 // src/components/Sidebar.tsx
-import { LayoutDashboard, Radio, GitFork, Activity, ListOrdered, ShieldAlert, RefreshCw } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Radio,
+  GitFork,
+  Activity,
+  ListOrdered,
+  ShieldAlert,
+  TrendingUp,
+  Info,
+  LogOut,
+  X,
+} from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+
+export interface NavItem {
+  id: string;
+  code: string;
+  label: string;
+  path: string;
+  icon: typeof LayoutDashboard;
+  disabled?: boolean;
+}
 
 interface SidebarProps {
   currentView: string;
   onNavigate: (view: string) => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
-export function Sidebar({ currentView, onNavigate }: SidebarProps) {
+const ROLE_LABELS: Record<string, string> = {
+  master_admin: 'MASTER ADMIN',
+  admin_customer: 'ADMIN TENANT',
+  regular: 'OPERATOR',
+};
+
+const SWATCH_COLORS = ['#E63946', '#2A9D8F', '#E9C46A', '#457B9D', '#94A3B8'];
+
+export function Sidebar({
+  currentView,
+  onNavigate,
+  mobileOpen = false,
+  onCloseMobile,
+}: SidebarProps) {
   const { activeProjectId, logout, user } = useAuthStore();
-  
-  const menuItems = [
-    { id: 'projects', label: 'Projetos & API Keys', icon: LayoutDashboard, phase: 'Fase 1' },
-    { id: 'integrations', label: 'Conexões de Saída', icon: Radio, phase: 'Fase 1', disabled: !activeProjectId },
-    { id: 'mappings', label: 'Builder de Mapeamentos', icon: GitFork, phase: 'Fase 1', disabled: !activeProjectId },
-    { id: 'events', label: 'Mesa de Eventos', icon: Activity, phase: 'Fase 2', disabled: !activeProjectId },
-    { id: 'jobs', label: 'Fila de Despachos (Jobs)', icon: ListOrdered, phase: 'Fase 2', disabled: !activeProjectId },
-    { id: 'audit', label: 'Logs de Auditoria', icon: ShieldAlert, phase: 'Fase 2', disabled: !activeProjectId },
-    { id: 'dashboard', label: 'Dashboard & Métricas', icon: RefreshCw, phase: 'Fase 3', disabled: !activeProjectId },
+
+  const menuItems: NavItem[] = [
+    { id: 'projects', code: '01', label: 'Projetos & API Keys', path: '/projects', icon: LayoutDashboard },
+    {
+      id: 'integrations',
+      code: '02',
+      label: 'Conectores de Saída',
+      path: '/integrations',
+      icon: Radio,
+      disabled: !activeProjectId,
+    },
+    {
+      id: 'mappings',
+      code: '03',
+      label: 'Mapeamentos JSONB',
+      path: '/mappings',
+      icon: GitFork,
+      disabled: !activeProjectId,
+    },
+    {
+      id: 'events',
+      code: '04',
+      label: 'Mesa de Eventos',
+      path: '/events',
+      icon: Activity,
+      disabled: !activeProjectId,
+    },
+    {
+      id: 'jobs',
+      code: '05',
+      label: 'Fila de Despachos',
+      path: '/jobs',
+      icon: ListOrdered,
+      disabled: !activeProjectId,
+    },
+    {
+      id: 'audit',
+      code: '06',
+      label: 'Logs de Auditoria',
+      path: '/audit',
+      icon: ShieldAlert,
+      disabled: !activeProjectId,
+    },
+    {
+      id: 'dashboard',
+      code: '07',
+      label: 'Dashboard & Métricas',
+      path: '/dashboard',
+      icon: TrendingUp,
+      disabled: !activeProjectId,
+    },
   ];
 
+  const handleSelect = (id: string) => {
+    onNavigate(id);
+    if (onCloseMobile) onCloseMobile();
+  };
+
   return (
-    <div className="w-64 h-screen bg-white dark:bg-gray-950 border-r border-slate-200 dark:border-gray-800 text-slate-700 dark:text-gray-300 flex flex-col justify-between fixed left-0 top-0 transition-colors duration-200 z-40">
-      <div className="p-5">
-        <div className="flex items-center gap-2 mb-6 border-b border-slate-200 dark:border-gray-800 pb-4">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-white">H</div>
-          <div>
-            <h1 className="font-bold text-slate-900 dark:text-white text-sm tracking-wide">Hub Integration</h1>
-            <p className="text-xs text-slate-400 dark:text-gray-500">
-              {user?.role === 'master_admin' ? '⚙ Master Admin' : user?.role === 'admin_customer' ? '🏢 Admin' : 'Operador'}
-            </p>
-          </div>
-        </div>
-        <nav className="space-y-1">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`w-64 h-screen bg-[var(--bg-ground)] border-r border-[var(--border-hairline)] text-[var(--ink-secondary)] flex flex-col justify-between fixed left-0 top-0 z-50 transition-transform duration-200 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div>
+          {/* Brand Block */}
+          <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-0.5 mb-2" aria-hidden="true">
+                {SWATCH_COLORS.map((c) => (
+                  <span key={c} className="h-2 w-6 inline-block" style={{ backgroundColor: c }} />
+                ))}
+              </div>
+              <h1 className="font-mono text-xs font-semibold tracking-widest uppercase text-[var(--ink-primary)]">
+                PLATFORM HUB
+              </h1>
+              <p className="font-mono text-[10px] tracking-wider uppercase text-[var(--ink-muted)] mt-0.5">
+                {ROLE_LABELS[user?.role || 'regular'] || 'OPERATOR'}
+              </p>
+            </div>
+            {onCloseMobile && (
               <button
-                key={item.id}
-                disabled={item.disabled}
-                onClick={() => onNavigate(item.id)}
-                className={`w-full flex items-center justify-between p-2.5 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                  isActive 
-                    ? 'bg-blue-600 text-white shadow-xs' 
-                    : item.disabled 
-                      ? 'opacity-30 cursor-not-allowed' 
-                      : 'hover:bg-slate-100 dark:hover:bg-gray-900 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Fechar menu"
+                className="lg:hidden p-1.5 border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
               >
-                <div className="flex items-center gap-3">
-                  <Icon size={18} />
-                  <span>{item.label}</span>
-                </div>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${isActive ? 'bg-blue-700 text-white' : 'bg-slate-100 dark:bg-gray-900 text-slate-400 dark:text-gray-500'}`}>
-                  {item.phase}
-                </span>
+                <X size={16} />
               </button>
-            );
-          })}
-        </nav>
-      </div>
-      <div className="p-4 border-t border-slate-200 dark:border-gray-800 bg-slate-50/50 dark:bg-gray-950/50 flex flex-col gap-2">
-        <div className="text-xs text-slate-500 dark:text-gray-400 truncate">Logado como: <span className="text-slate-900 dark:text-white font-medium">{user?.email}</span></div>
-        <button onClick={logout} className="w-full bg-slate-200 hover:bg-red-500 dark:bg-gray-900 dark:hover:bg-red-950 text-slate-700 dark:text-gray-400 hover:text-white dark:hover:text-red-400 text-xs py-2 rounded font-medium transition-colors cursor-pointer">
-          Encerrar Sessão (Sign Out)
-        </button>
-      </div>
-    </div>
+            )}
+          </div>
+
+          {!activeProjectId && (
+            <div className="mx-4 mt-4 p-2.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] font-mono text-[11px] text-[var(--ink-secondary)]">
+              Ative um projeto em <span className="text-[var(--ink-primary)]">01 Projetos</span> para
+              liberar conectores e observabilidade.
+            </div>
+          )}
+
+          {/* Catalog Navigation */}
+          <nav className="mt-3 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = currentView === item.id;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={item.disabled}
+                  onClick={() => handleSelect(item.id)}
+                  className={`w-full flex items-center justify-between px-4 py-3 text-left text-xs font-medium transition-colors cursor-pointer relative ${
+                    isActive
+                      ? 'bg-[var(--bg-inverted)] text-[var(--ink-inverted)]'
+                      : item.disabled
+                        ? 'opacity-35 cursor-not-allowed text-[var(--ink-muted)]'
+                        : 'hover:bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-[11px] tabular-nums opacity-75">{item.code}</span>
+                    <Icon size={15} className="flex-shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {isActive && (
+                    <span
+                      className="w-1.5 h-full absolute right-0 top-0 bg-[var(--hub-webhook)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-3">
+          <button
+            type="button"
+            onClick={() => handleSelect('about')}
+            className={`w-full border font-mono text-[11px] uppercase tracking-wider py-2 px-3 flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              currentView === 'about'
+                ? 'border-[var(--ink-primary)] bg-[var(--bg-elevated)] text-[var(--ink-primary)]'
+                : 'border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            <Info size={13} />
+            <span>Sobre a Plataforma</span>
+          </button>
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+              OPERADOR
+            </div>
+            <div className="font-mono text-xs text-[var(--ink-primary)] truncate mt-0.5">
+              {user?.email || 'sessão ativa'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full border border-[var(--border-strong)] hover:border-[var(--state-danger)] hover:text-[var(--state-danger)] text-[var(--ink-secondary)] font-mono text-[11px] uppercase tracking-wider py-2 px-3 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <LogOut size={13} />
+            <span>Encerrar Sessão</span>
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }

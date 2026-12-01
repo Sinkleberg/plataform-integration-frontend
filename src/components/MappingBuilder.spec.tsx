@@ -39,7 +39,7 @@ test('renderiza os campos estruturais do novo MappingBuilder corretamente', asyn
     expect(screen.getByText('Conexão de Destino')).toBeInTheDocument();
   });
 
-  expect(screen.getByText('Fase 1 — Builder de Mapeamentos (JSONB Contract)')).toBeInTheDocument();
+  expect(screen.getByText('Builder de Mapeamentos (JSONB Contract)')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('Ex: Criar Lead Salesforce ou Ingerir Cliente')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('Ex: create_account ou delivery_completed')).toBeInTheDocument();
 
