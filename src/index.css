@@ -1,11 +1,123 @@
 /* src/index.css */
 @import "tailwindcss";
 
-/* Injeta no Tailwind v4 o suporte para alternar o tema via classe .dark no HTML */
 @variant dark (&:where(.dark, .dark *));
 
+:root {
+  --bg-ground: #F4F3EE;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EAE8E1;
+  --bg-inverted: #111214;
+  --border-hairline: #D4D1C7;
+  --border-strong: #9CA3AF;
+  --ink-primary: #111214;
+  --ink-secondary: #4B5563;
+  --ink-muted: #6B7280;
+  --ink-inverted: #F4F4F2;
+
+  /* Industrial Connector Codes */
+  --hub-webhook: #E63946;
+  --hub-supabase: #2A9D8F;
+  --hub-slack: #C69C2B;
+  --hub-salesforce: #457B9D;
+  --hub-sap: #64748B;
+
+  /* Semantic Status */
+  --state-success: #1F7A6E;
+  --state-warn: #B78B1E;
+  --state-danger: #D62839;
+  --state-info: #3A6B8C;
+
+  --font-display: 'Barlow Condensed', system-ui, sans-serif;
+  --font-sans: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  color-scheme: light;
+}
+
+.dark {
+  --bg-ground: #0D0E10;
+  --bg-surface: #131518;
+  --bg-elevated: #1A1D21;
+  --bg-inverted: #F4F4F2;
+  --border-hairline: #25282E;
+  --border-strong: #3A3F47;
+  --ink-primary: #F4F4F2;
+  --ink-secondary: #A1A7B3;
+  --ink-muted: #6B7280;
+  --ink-inverted: #0D0E10;
+
+  --hub-webhook: #E63946;
+  --hub-supabase: #2A9D8F;
+  --hub-slack: #E9C46A;
+  --hub-salesforce: #457B9D;
+  --hub-sap: #94A3B8;
+
+  --state-success: #2A9D8F;
+  --state-warn: #E9C46A;
+  --state-danger: #E63946;
+  --state-info: #457B9D;
+
+  color-scheme: dark;
+}
+
+html,
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, sans-serif;
-  /* Removemos o background-color estático daqui para que as classes utilitárias funcionem */
+  background-color: var(--bg-ground);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background-color: var(--hub-webhook);
+  color: #FFFFFF;
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--hub-webhook);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--hub-supabase);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--bg-ground);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--bg-ground);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border: 2px solid var(--bg-ground);
 }

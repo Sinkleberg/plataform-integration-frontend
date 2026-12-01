@@ -1,27 +1,25 @@
 // src/components/MappingBuilder.tsx
-import React, { useState, useEffect } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
-import { api } from '@/api/api';
-import { useAuthStore } from '@/store/authStore';
-import { 
-  CheckCircle2, 
-  AlertCircle, 
-  Loader2, 
-  Plus, 
-  Trash2, 
-  FileCode, 
-  HelpCircle, 
+import React, { useState, useEffect, useCallback } from 'react';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Plus,
+  Trash2,
+  FileCode,
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  Sparkles,
-  Wand2
+  Wand2,
 } from 'lucide-react';
+import { api } from '@/api/api';
+import { useAuthStore } from '@/store/authStore';
 
 interface Integration {
   id: string;
   name: string;
-  system_type: 'salesforce' | 'sap' | 'webhook';
+  system_type: string;
   project_id: string;
 }
 
@@ -45,20 +43,20 @@ const TRANSFORM_OPTIONS = [
 ] as const;
 
 const SALESFORCE_SOBJECT_PRESETS = [
-  { name: 'Account', label: 'Conta (Account)' },
-  { name: 'Contact', label: 'Contato (Contact)' },
-  { name: 'Lead', label: 'Lead Comercial (Lead)' },
-  { name: 'Opportunity', label: 'Oportunidade (Opportunity)' },
-  { name: 'Case', label: 'Caso/Suporte (Case)' },
-  { name: 'Order', label: 'Pedido (Order)' },
-  { name: 'Task', label: 'Tarefa (Task)' },
+  { name: 'Account', label: 'Account' },
+  { name: 'Contact', label: 'Contact' },
+  { name: 'Lead', label: 'Lead' },
+  { name: 'Opportunity', label: 'Opportunity' },
+  { name: 'Case', label: 'Case' },
+  { name: 'Order', label: 'Order' },
+  { name: 'Task', label: 'Task' },
 ];
 
 const SAP_OBJECT_PRESETS = [
-  { name: 'API_BUSINESS_PARTNER', label: 'Parceiro de Negócio (OData)' },
-  { name: 'API_SALES_ORDER', label: 'Ordem de Venda (OData)' },
-  { name: 'BAPI_CUSTOMER_CREATEFROMDATA2', label: 'BAPI Criar Cliente (RFC)' },
-  { name: 'BAPI_SALESORDER_CREATEFROMDAT2', label: 'BAPI Criar Ordem (RFC)' },
+  { name: 'API_BUSINESS_PARTNER', label: 'API_BUSINESS_PARTNER' },
+  { name: 'API_SALES_ORDER', label: 'API_SALES_ORDER' },
+  { name: 'BAPI_CUSTOMER_CREATEFROMDATA2', label: 'BAPI_CUSTOMER_CREATEFROMDATA2' },
+  { name: 'BAPI_SALESORDER_CREATEFROMDAT2', label: 'BAPI_SALESORDER_CREATEFROMDAT2' },
 ];
 
 const DEFAULT_VALUES: MappingForm = {
@@ -89,18 +87,13 @@ interface Mapping {
 
 function extractJsonPaths(obj: unknown, prefix = ''): string[] {
   if (obj === null || obj === undefined) return [];
-  
   if (Array.isArray(obj)) {
-    if (obj.length > 0) {
-      return extractJsonPaths(obj[0], prefix);
-    }
-    return [];
+    return obj.length > 0 ? extractJsonPaths(obj[0], prefix) : [];
   }
-  
   if (typeof obj !== 'object') {
     return prefix ? [prefix] : [];
   }
-  
+
   const record = obj as Record<string, unknown>;
   let paths: string[] = [];
   for (const key of Object.keys(record)) {
@@ -112,7 +105,6 @@ function extractJsonPaths(obj: unknown, prefix = ''): string[] {
       paths.push(newPrefix);
     }
   }
-  
   return Array.from(new Set(paths));
 }
 
@@ -153,13 +145,11 @@ export function MappingBuilder() {
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Estados dos mapeamentos cadastrados
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [loadingMappings, setLoadingMappings] = useState(false);
   const [expandedMappingId, setExpandedMappingId] = useState<string | null>(null);
   const [editingMappingId, setEditingMappingId] = useState<string | null>(null);
 
-  // Assistente de JSON
   const [showJsonHelper, setShowJsonHelper] = useState(false);
   const [sourceJson, setSourceJson] = useState('');
   const [targetJson, setTargetJson] = useState('');
@@ -168,53 +158,71 @@ export function MappingBuilder() {
   const [sourcePaths, setSourcePaths] = useState<string[]>([]);
   const [targetPaths, setTargetPaths] = useState<string[]>([]);
 
-  const { register, control, handleSubmit, reset, watch, setValue, getValues } = useForm<MappingForm>({
+  const { register, control, handleSubmit, reset, setValue, getValues } = useForm<MappingForm>({
     defaultValues: DEFAULT_VALUES,
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: 'fields' });
 
-  // Monitora a integração selecionada e objeto alvo
-  const selectedIntegrationId = watch('integration_id');
-  const currentTargetObject = watch('target_object');
+  const selectedIntegrationId = useWatch({ control, name: 'integration_id' });
+  const currentTargetObject = useWatch({ control, name: 'target_object' });
+
   const selectedIntegration = integrations.find(
-    (i) => String(i.id) === String(selectedIntegrationId)
+    (i) => String(i.id) === String(selectedIntegrationId),
   );
 
-  const fetchMappings = async () => {
+  const reloadMappings = useCallback(async () => {
     setLoadingMappings(true);
     try {
       const res = await api.get('/api/v1/mappings');
-      setMappings(res.data);
+      setMappings(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Falha ao buscar mapeamentos:', err);
     } finally {
       setLoadingMappings(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (activeProjectId) {
-      fetchIntegrations();
-      fetchMappings();
+    if (!activeProjectId) return;
+    let active = true;
+
+    async function loadInitial() {
+      setLoadingIntegrations(true);
+      setLoadingMappings(true);
+      setIntegrationError(null);
+      try {
+        const [intRes, mapRes] = await Promise.allSettled([
+          api.get('/api/v1/integrations'),
+          api.get('/api/v1/mappings'),
+        ]);
+        if (!active) return;
+
+        if (intRes.status === 'fulfilled') {
+          setIntegrations(Array.isArray(intRes.value.data) ? intRes.value.data : []);
+        } else {
+          setIntegrationError('Não foi possível carregar as conexões de saída.');
+        }
+
+        if (mapRes.status === 'fulfilled') {
+          setMappings(Array.isArray(mapRes.value.data) ? mapRes.value.data : []);
+        }
+      } finally {
+        if (active) {
+          setLoadingIntegrations(false);
+          setLoadingMappings(false);
+        }
+      }
     }
+
+    loadInitial();
+    return () => {
+      active = false;
+    };
   }, [activeProjectId]);
 
-  const fetchIntegrations = async () => {
-    setLoadingIntegrations(true);
-    setIntegrationError(null);
-    try {
-      const res = await api.get('/api/v1/integrations');
-      setIntegrations(res.data);
-    } catch {
-      setIntegrationError('Não foi possível carregar as conexões de saída.');
-    } finally {
-      setLoadingIntegrations(false);
-    }
-  };
-
   const projectIntegrations = integrations.filter(
-    (i) => String(i.project_id) === String(activeProjectId)
+    (i) => String(i.project_id) === String(activeProjectId),
   );
 
   const handleSourceJsonChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -230,8 +238,7 @@ export function MappingBuilder() {
       setSourceError(null);
       setSourcePaths(extractJsonPaths(parsed));
     } catch (err: unknown) {
-      const parsedErr = err as Error;
-      setSourceError(parsedErr.message);
+      setSourceError((err as Error).message);
     }
   };
 
@@ -248,82 +255,50 @@ export function MappingBuilder() {
       setTargetError(null);
       setTargetPaths(extractJsonPaths(parsed));
     } catch (err: unknown) {
-      const parsedErr = err as Error;
-      setTargetError(parsedErr.message);
+      setTargetError((err as Error).message);
     }
   };
 
-  const formatSourceJson = () => {
-    try {
-      if (sourceJson.trim()) {
-        const formatted = JSON.stringify(JSON.parse(sourceJson), null, 2);
-        setSourceJson(formatted);
-      }
-    } catch {
-      // Ignore formatting errors for incomplete JSON
-    }
-  };
-
-  const formatTargetJson = () => {
-    try {
-      if (targetJson.trim()) {
-        const formatted = JSON.stringify(JSON.parse(targetJson), null, 2);
-        setTargetJson(formatted);
-      }
-    } catch {
-      // Ignore formatting errors for incomplete JSON
-    }
-  };
-
-  // Função de Auto-Mapeamento por Inferência (Opção C)
   const handleAutoMapInference = () => {
     if (sourcePaths.length === 0) {
       setSubmitStatus({
         type: 'error',
-        message: 'Cole um JSON de Origem válido no Assistente de JSON primeiro para extrair as chaves.',
+        message: 'Cole um JSON de Origem válido no Assistente de JSON primeiro.',
       });
       setShowJsonHelper(true);
       return;
     }
 
-    const autoFields: Array<{ source: string; target: string; transform: string }> = [];
-
-    sourcePaths.forEach((srcPath) => {
+    const autoFields = sourcePaths.map((srcPath) => {
       const leafKey = srcPath.split('.').pop()?.toLowerCase() || '';
       let matchedTarget = '';
 
-      // 1. Match direto ou parcial com os caminhos do JSON de Destino (se fornecido)
       if (targetPaths.length > 0) {
         const directMatch = targetPaths.find(
-          (tp) => tp.toLowerCase() === srcPath.toLowerCase() || tp.toLowerCase().endsWith(`.${leafKey}`) || tp.toLowerCase() === leafKey
+          (tp) =>
+            tp.toLowerCase() === srcPath.toLowerCase() ||
+            tp.toLowerCase().endsWith(`.${leafKey}`) ||
+            tp.toLowerCase() === leafKey,
         );
-        if (directMatch) {
-          matchedTarget = directMatch;
-        }
+        if (directMatch) matchedTarget = directMatch;
       }
 
-      // 2. Se não achou em targetPaths, consulta o dicionário de equivalências (ex: name -> Name/LastName)
       if (!matchedTarget && FUZZY_MAPPING_DICTIONARY[leafKey]) {
         matchedTarget = FUZZY_MAPPING_DICTIONARY[leafKey];
       }
 
-      // 3. Fallback: Capitaliza a primeira letra da chave
       if (!matchedTarget) {
         matchedTarget = leafKey.charAt(0).toUpperCase() + leafKey.slice(1);
       }
 
-      autoFields.push({
-        source: srcPath,
-        target: matchedTarget,
-        transform: 'NONE',
-      });
+      return { source: srcPath, target: matchedTarget, transform: 'NONE' };
     });
 
     if (autoFields.length > 0) {
       setValue('fields', autoFields);
       setSubmitStatus({
         type: 'success',
-        message: `⚡ Auto-mapeamento concluído! ${autoFields.length} regras criadas automaticamente por inferência.`,
+        message: `Auto-mapeamento concluído: ${autoFields.length} regras inferidas.`,
       });
     }
   };
@@ -348,11 +323,9 @@ export function MappingBuilder() {
     if (!confirm('Deseja realmente excluir este mapeamento?')) return;
     try {
       await api.delete(`/api/v1/mappings/${id}`);
-      alert('Mapeamento excluído com sucesso!');
-      fetchMappings();
-    } catch (err: unknown) {
+      await reloadMappings();
+    } catch (err) {
       console.error(err);
-      alert('Falha ao excluir o mapeamento.');
     }
   };
 
@@ -365,13 +338,17 @@ export function MappingBuilder() {
     setSubmitting(true);
     setSubmitStatus(null);
     try {
+      const needsTargetObject =
+        selectedIntegration?.system_type === 'salesforce' ||
+        selectedIntegration?.system_type === 'sap';
+
       const payload = {
         mapping: {
           name: data.name,
           event_type: data.event_type,
           integration_id: data.integration_id,
           rules: {
-            target_object: selectedIntegration?.system_type === 'webhook' ? null : data.target_object,
+            target_object: needsTargetObject ? data.target_object : data.target_object || null,
             fields: data.fields.map((f) => ({
               source: f.source,
               target: f.target,
@@ -380,75 +357,88 @@ export function MappingBuilder() {
           },
         },
       };
+
       if (editingMappingId) {
         await api.put(`/api/v1/mappings/${editingMappingId}`, payload);
-        setSubmitStatus({ type: 'success', message: 'Contrato de mapeamento atualizado com sucesso.' });
+        setSubmitStatus({ type: 'success', message: 'Contrato de mapeamento atualizado.' });
         setEditingMappingId(null);
       } else {
         await api.post('/api/v1/mappings', payload);
-        setSubmitStatus({ type: 'success', message: 'Contrato de mapeamento salvo com sucesso.' });
+        setSubmitStatus({ type: 'success', message: 'Contrato de mapeamento salvo.' });
       }
       reset(DEFAULT_VALUES);
       setSourceJson('');
       setTargetJson('');
       setSourcePaths([]);
       setTargetPaths([]);
-      fetchMappings();
+      await reloadMappings();
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      const message = apiErr.response?.data?.error || apiErr.message || 'Falha ao salvar contrato.';
-      setSubmitStatus({ type: 'error', message });
+      setSubmitStatus({
+        type: 'error',
+        message: apiErr.response?.data?.error || apiErr.message || 'Falha ao salvar contrato.',
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const isWritable = user?.role === 'master_admin' || user?.role === 'admin_customer';
+  const showTargetObjectField =
+    selectedIntegration &&
+    (selectedIntegration.system_type === 'salesforce' ||
+      selectedIntegration.system_type === 'sap');
+
   return (
-    <div className="max-w-4xl mx-auto p-6 bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-gray-800 shadow-sm transition-all duration-200">
-      <h2 className="text-xl font-bold mb-6 border-b border-slate-200 dark:border-gray-800 pb-3 flex items-center justify-between">
-        <span>Fase 1 — Builder de Mapeamentos (JSONB Contract)</span>
-        <span className="text-xs font-normal text-slate-400 bg-slate-100 dark:bg-gray-800 px-2.5 py-1 rounded-full border border-slate-200 dark:border-gray-700">
-          Smart Auto-Map Active
+    <div className="max-w-5xl mx-auto space-y-8">
+      <div className="border-b border-[var(--border-hairline)] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Builder de Mapeamentos (JSONB Contract)
+          </h2>
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Defina regras declarativas de extração e transformação para cada conector.
+          </p>
+        </div>
+        <span className="font-mono text-[10px] uppercase tracking-widest px-2.5 py-1 border border-[var(--border-hairline)] text-[var(--ink-muted)] self-start">
+          Auto-Map Active
         </span>
-      </h2>
+      </div>
 
       {integrationError && (
-        <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-lg p-3 mb-4">
-          <AlertCircle size={14} className="flex-shrink-0" />
-          {integrationError}
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{integrationError}</span>
         </div>
       )}
 
       {loadingIntegrations ? (
-        <div className="flex items-center justify-center py-6 text-slate-400 dark:text-gray-500 gap-2 text-sm">
-          <Loader2 size={18} className="animate-spin" /> Carregando conexões de destino...
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center font-mono text-xs text-[var(--ink-secondary)]">
+          CARREGANDO CONEXÕES DE DESTINO...
         </div>
       ) : projectIntegrations.length === 0 ? (
-        <div className="p-4 bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:border-amber-900 dark:text-amber-400 rounded-xl mb-6 flex items-start gap-2.5 text-sm">
-          <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold">Nenhuma conexão de saída criada.</span> Para poder mapear campos, você precisa antes criar uma conexão ativa na aba <strong>Conexões de Saída</strong> para este projeto.
-          </div>
+        <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 text-xs text-[var(--ink-secondary)]">
+          <strong className="text-[var(--ink-primary)]">Nenhuma conexão de saída criada.</strong>{' '}
+          Cadastre uma conexão em <strong>Conectores de Saída</strong> antes de criar mapeamentos.
         </div>
-      ) : user?.role !== 'master_admin' && user?.role !== 'admin_customer' ? (
-        <div className="p-4 bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/20 dark:border-blue-900 dark:text-blue-400 rounded-xl mb-6 flex items-start gap-2.5 text-sm">
-          <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold">Acesso de Leitura Ativo.</span> Como você possui o perfil de Operador, você pode acompanhar os mapeamentos configurados, mas apenas administradores podem criar, editar ou excluir mapeamentos.
-          </div>
+      ) : !isWritable ? (
+        <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-xs">
+          <strong>Acesso de Leitura Ativo.</strong> Operadores visualizam contratos sem permissão de
+          edição.
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          
-          {/* Seção das Configurações do Mapeamento */}
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-6"
+        >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-gray-300">
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] mb-1.5">
                 Conexão de Destino
               </label>
               <select
                 {...register('integration_id', { required: true })}
-                className="w-full bg-slate-50 dark:bg-gray-800 p-2.5 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all text-slate-900 dark:text-white"
+                className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none"
               >
                 <option value="">Selecione uma Conexão...</option>
                 {projectIntegrations.map((i) => (
@@ -460,272 +450,198 @@ export function MappingBuilder() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-gray-300">
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] mb-1.5">
                 Nome do contrato
               </label>
               <input
                 {...register('name', { required: true })}
-                className="w-full bg-slate-50 dark:bg-gray-800 p-2.5 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none"
                 placeholder="Ex: Criar Lead Salesforce ou Ingerir Cliente"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-gray-300">
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] mb-1.5">
                 Gatilho (event_type)
               </label>
               <input
                 {...register('event_type', { required: true })}
-                className="w-full bg-slate-50 dark:bg-gray-800 p-2.5 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-2 font-mono text-xs text-[var(--ink-primary)] outline-none"
                 placeholder="Ex: create_account ou delivery_completed"
               />
             </div>
 
-            {selectedIntegration && selectedIntegration.system_type !== 'webhook' && (
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300">
-                  {selectedIntegration.system_type === 'salesforce' 
-                    ? 'Objeto Alvo (Salesforce SObject)' 
+            {showTargetObjectField && (
+              <div className="space-y-2">
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                  {selectedIntegration.system_type === 'salesforce'
+                    ? 'Objeto Alvo (Salesforce SObject)'
                     : 'Objeto Alvo (SAP Service Endpoint/Table)'}
                 </label>
-                
                 <input
                   {...register('target_object', { required: true })}
-                  className="w-full bg-slate-50 dark:bg-gray-800 p-2.5 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all font-mono"
-                  placeholder={selectedIntegration.system_type === 'salesforce' ? 'Ex: Account, Lead, Contact' : 'Ex: API_BUSINESS_PARTNER'}
+                  className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-2 font-mono text-xs text-[var(--ink-primary)] outline-none"
+                  placeholder={
+                    selectedIntegration.system_type === 'salesforce'
+                      ? 'Ex: Account, Lead, Contact'
+                      : 'Ex: API_BUSINESS_PARTNER'
+                  }
                 />
-
-                {/* Presets Rápidos com 1-Clique */}
-                <div className="pt-1">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">
-                    Presets Rápidos de Objetos:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(selectedIntegration.system_type === 'salesforce' ? SALESFORCE_SOBJECT_PRESETS : SAP_OBJECT_PRESETS).map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
-                        onClick={() => setValue('target_object', preset.name)}
-                        className={`text-[11px] px-2.5 py-1 rounded-md border transition-all cursor-pointer ${
-                          currentTargetObject === preset.name
-                            ? 'bg-blue-600 text-white border-blue-600 font-bold'
-                            : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-gray-700 hover:border-blue-400'
-                        }`}
-                      >
-                        {preset.name}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(selectedIntegration.system_type === 'salesforce'
+                    ? SALESFORCE_SOBJECT_PRESETS
+                    : SAP_OBJECT_PRESETS
+                  ).map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => setValue('target_object', preset.name)}
+                      className={`px-2.5 py-1 border font-mono text-[11px] cursor-pointer ${
+                        currentTargetObject === preset.name
+                          ? 'bg-[var(--bg-inverted)] text-[var(--ink-inverted)] border-[var(--bg-inverted)]'
+                          : 'border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Toggle do Assistente de JSON */}
-          <div className="border-t border-slate-200 dark:border-gray-800 pt-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setShowJsonHelper(!showJsonHelper)}
-                className="flex items-center gap-1.5 text-sm text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"
-              >
-                <FileCode size={16} /> 
-                {showJsonHelper ? 'Ocultar Assistente de JSON' : 'Habilitar Assistente de JSON (Inspecionar Payloads)'}
-              </button>
+          {/* JSON Helper */}
+          <div className="border-t border-[var(--border-hairline)] pt-4 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setShowJsonHelper((v) => !v)}
+              className="font-mono text-xs uppercase tracking-wider text-[var(--ink-primary)] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileCode size={14} />
+              <span>{showJsonHelper ? 'Ocultar Assistente JSON' : 'Assistente de JSON'}</span>
+            </button>
 
-              {/* Botão de Auto-Mapeamento Híbrido por Inferência */}
-              <button
-                type="button"
-                onClick={handleAutoMapInference}
-                className="flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-xs transition-all cursor-pointer"
-                title="Cruza automaticamente as chaves do JSON de Origem com o Destino"
-              >
-                <Wand2 size={14} /> ⚡ Auto-Mapear Campos (Inferência)
-              </button>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Cole payloads reais abaixo para extrair chaves e mapear 100% dos campos instantaneamente em 1 clique.
-            </p>
+            <button
+              type="button"
+              onClick={handleAutoMapInference}
+              className="px-3 py-1.5 border border-[var(--border-strong)] hover:border-[var(--ink-primary)] font-mono text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Wand2 size={13} />
+              <span>Auto-Mapear Campos</span>
+            </button>
           </div>
 
           {showJsonHelper && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-gray-950 rounded-xl border border-slate-200 dark:border-gray-800">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border border-[var(--border-hairline)] bg-[var(--bg-ground)] p-4">
               <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                    JSON de Exemplo da Origem {sourcePaths.length > 0 && `(${sourcePaths.length} chaves extraídas)`}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={formatSourceJson}
-                    className="text-[10px] text-blue-500 hover:underline"
-                    disabled={!!sourceError || !sourceJson}
-                  >
-                    Format
-                  </button>
-                </div>
+                <label className="block font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-1.5">
+                  JSON Origem ({sourcePaths.length} chaves)
+                </label>
                 <textarea
                   value={sourceJson}
                   onChange={handleSourceJsonChange}
-                  className="w-full h-32 bg-white dark:bg-gray-900 p-2.5 rounded-lg border border-slate-200 dark:border-gray-800 font-mono text-xs outline-none focus:border-blue-500 transition-all"
-                  placeholder='{ "name": "Douglas", "email": "douglas@empresa.com", "phone": "11999998888" }'
+                  rows={4}
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] p-2.5 font-mono text-xs outline-none"
+                  placeholder='{ "data": { "id": "ORD-1", "status": "paid" } }'
                 />
-                {sourceError ? (
-                  <p className="text-[10px] text-red-500 mt-1">{sourceError}</p>
-                ) : sourceJson && (
-                  <p className="text-[10px] text-green-500 mt-1 flex items-center gap-1">
-                    <CheckCircle2 size={12} /> JSON Origem Válido — {sourcePaths.length} chaves prontas para auto-map
-                  </p>
-                )}
+                {sourceError && <p className="text-[11px] text-[var(--state-danger)] mt-1">{sourceError}</p>}
               </div>
 
               <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                    JSON / Schema de Destino {targetPaths.length > 0 && `(${targetPaths.length} chaves extraídas)`}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={formatTargetJson}
-                    className="text-[10px] text-blue-500 hover:underline"
-                    disabled={!!targetError || !targetJson}
-                  >
-                    Format
-                  </button>
-                </div>
+                <label className="block font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-1.5">
+                  JSON Destino ({targetPaths.length} chaves)
+                </label>
                 <textarea
                   value={targetJson}
                   onChange={handleTargetJsonChange}
-                  className="w-full h-32 bg-white dark:bg-gray-900 p-2.5 rounded-lg border border-slate-200 dark:border-gray-800 font-mono text-xs outline-none focus:border-blue-500 transition-all"
-                  placeholder='{ "LastName": "Douglas", "Email": "douglas@empresa.com", "Phone": "11999998888" }'
+                  rows={4}
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] p-2.5 font-mono text-xs outline-none"
+                  placeholder='{ "external_id": "ORD-1", "status": "PAID" }'
                 />
-                {targetError ? (
-                  <p className="text-[10px] text-red-500 mt-1">{targetError}</p>
-                ) : targetJson && (
-                  <p className="text-[10px] text-green-500 mt-1 flex items-center gap-1">
-                    <CheckCircle2 size={12} /> JSON Destino Válido — {targetPaths.length} chaves detectadas
-                  </p>
-                )}
+                {targetError && <p className="text-[11px] text-[var(--state-danger)] mt-1">{targetError}</p>}
               </div>
             </div>
           )}
 
-          {/* Tabela de mapeamento de campos */}
-          <div className="bg-slate-50 dark:bg-gray-950 p-4 rounded-xl border border-slate-200 dark:border-gray-800/60">
-            <div className="flex items-center justify-between gap-1.5 mb-4 text-slate-500 dark:text-gray-400 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-gray-200">
-                  De/Para estrutural de campos ({fields.length} {fields.length === 1 ? 'regra' : 'regras'})
-                </h3>
-                <div className="group relative">
-                  <HelpCircle size={14} className="cursor-help" />
-                  <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1.5 hidden group-hover:flex bg-slate-800 text-white text-[10px] rounded p-2 w-52 shadow-lg font-normal leading-normal">
-                    Selecione as chaves extraídas do JSON nos dropdowns ou digite os caminhos customizados.
-                  </span>
-                </div>
-              </div>
+          {/* Field Mapping Rows */}
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-ground)] p-4 space-y-3">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-[var(--ink-secondary)]">
+              Matriz De/Para ({fields.length} {fields.length === 1 ? 'regra' : 'regras'})
+            </div>
 
-              {sourcePaths.length > 0 && (
+            {fields.map((item, index) => (
+              <div
+                key={item.id}
+                className="grid grid-cols-1 md:grid-cols-[1fr_auto_170px_auto_1fr_36px] gap-2.5 items-center"
+              >
+                <input
+                  list={`source-paths-${index}`}
+                  {...register(`fields.${index}.source` as const, { required: true })}
+                  placeholder="ex: data.id"
+                  className="bg-[var(--bg-surface)] border border-[var(--border-strong)] px-3 py-2 font-mono text-xs outline-none"
+                />
+                <datalist id={`source-paths-${index}`}>
+                  {sourcePaths.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+
+                <ArrowRight size={14} className="hidden md:block text-[var(--ink-muted)]" />
+
+                <select
+                  {...register(`fields.${index}.transform` as const)}
+                  className="bg-[var(--bg-surface)] border border-[var(--border-strong)] px-2.5 py-2 font-mono text-xs outline-none"
+                >
+                  {TRANSFORM_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <ArrowRight size={14} className="hidden md:block text-[var(--ink-muted)]" />
+
+                <input
+                  list={`target-paths-${index}`}
+                  {...register(`fields.${index}.target` as const, { required: true })}
+                  placeholder="ex: external_id"
+                  className="bg-[var(--bg-surface)] border border-[var(--border-strong)] px-3 py-2 font-mono text-xs outline-none"
+                />
+                <datalist id={`target-paths-${index}`}>
+                  {targetPaths.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+
                 <button
                   type="button"
-                  onClick={handleAutoMapInference}
-                  className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                  onClick={() => remove(index)}
+                  disabled={fields.length === 1}
+                  title="Remover campo"
+                  className="p-2 border border-[var(--border-hairline)] text-[var(--ink-muted)] hover:text-[var(--state-danger)] disabled:opacity-30 cursor-pointer"
                 >
-                  <Sparkles size={13} /> Re-executar Auto-Map ({sourcePaths.length} chaves)
+                  <Trash2 size={14} />
                 </button>
-              )}
-            </div>
+              </div>
+            ))}
 
-            {/* Cabeçalho da tabela — visível apenas em telas médias+ */}
-            <div className="hidden md:grid grid-cols-[1fr_auto_160px_auto_1fr_40px] gap-3 mb-2 px-1">
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Origem (source)</span>
-              <span />
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Transformação</span>
-              <span />
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Destino (target)</span>
-              <span />
-            </div>
-
-            <div className="space-y-2">
-              {fields.map((item, index) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col md:grid md:grid-cols-[1fr_auto_160px_auto_1fr_40px] gap-3 items-center bg-white dark:bg-gray-900 p-3 md:p-2 rounded-lg border border-slate-200 dark:border-gray-800 md:border-transparent md:bg-transparent md:dark:bg-transparent md:shadow-none shadow-xs"
-                >
-                  <div className="w-full relative">
-                    <input
-                      list={`source-paths-${index}`}
-                      {...register(`fields.${index}.source` as const, { required: true })}
-                      placeholder="ex: driver.name ou email"
-                      className="w-full bg-slate-50 dark:bg-gray-800 p-2 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all text-slate-900 dark:text-white font-mono"
-                    />
-                    <datalist id={`source-paths-${index}`}>
-                      {sourcePaths.map((path) => (
-                        <option key={path} value={path} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <span className="hidden md:inline text-slate-300 dark:text-gray-600 text-lg select-none">
-                    <ArrowRight size={16} />
-                  </span>
-
-                  <select
-                    {...register(`fields.${index}.transform` as const)}
-                    className="w-full bg-slate-50 dark:bg-gray-800 p-2 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none text-slate-700 dark:text-gray-300 focus:border-blue-500 transition-all"
-                  >
-                    {TRANSFORM_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <span className="hidden md:inline text-slate-300 dark:text-gray-600 text-lg select-none">
-                    <ArrowRight size={16} />
-                  </span>
-
-                  <div className="w-full relative">
-                    <input
-                      list={`target-paths-${index}`}
-                      {...register(`fields.${index}.target` as const, { required: true })}
-                      placeholder="ex: LastName ou Email"
-                      className="w-full bg-slate-50 dark:bg-gray-800 p-2 rounded-lg border border-slate-200 dark:border-gray-700 text-sm outline-none focus:border-blue-500 transition-all text-slate-900 dark:text-white font-mono"
-                    />
-                    <datalist id={`target-paths-${index}`}>
-                      {targetPaths.map((path) => (
-                        <option key={path} value={path} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => remove(index)}
-                    disabled={fields.length === 1}
-                    className="p-2 text-slate-300 hover:text-red-500 dark:text-gray-600 dark:hover:text-red-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20"
-                    title="Remover campo"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between mt-3">
+            <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
                 onClick={() => append({ source: '', target: '', transform: 'NONE' })}
-                className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"
+                className="font-mono text-xs uppercase tracking-wider text-[var(--ink-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
-                <Plus size={13} /> Adicionar campo manualmente
+                <Plus size={13} />
+                <span>Adicionar campo</span>
               </button>
 
               {fields.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => reset({ ...getValues(), fields: [{ source: '', target: '', transform: 'NONE' }] })}
-                  className="text-xs text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer"
+                  onClick={() =>
+                    reset({ ...getValues(), fields: [{ source: '', target: '', transform: 'NONE' }] })
+                  }
+                  className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--state-danger)] cursor-pointer"
                 >
                   Limpar Regras
                 </button>
@@ -733,21 +649,22 @@ export function MappingBuilder() {
             </div>
           </div>
 
-          {/* Feedback de resultado */}
           {submitStatus && (
             <div
-              className={`flex items-center gap-2 text-xs rounded-lg p-3 border ${
-                submitStatus.type === 'success'
-                  ? 'text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-900'
-                  : 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900'
-              }`}
+              className="border p-3 font-mono text-xs flex items-center gap-2"
+              style={{
+                borderColor:
+                  submitStatus.type === 'success' ? 'var(--state-success)' : 'var(--state-danger)',
+                color:
+                  submitStatus.type === 'success' ? 'var(--state-success)' : 'var(--state-danger)',
+              }}
             >
               {submitStatus.type === 'success' ? (
-                <CheckCircle2 size={14} className="flex-shrink-0" />
+                <CheckCircle2 size={14} />
               ) : (
-                <AlertCircle size={14} className="flex-shrink-0" />
+                <AlertCircle size={14} />
               )}
-              {submitStatus.message}
+              <span>{submitStatus.message}</span>
             </div>
           )}
 
@@ -759,7 +676,7 @@ export function MappingBuilder() {
                   setEditingMappingId(null);
                   reset(DEFAULT_VALUES);
                 }}
-                className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-200 rounded-lg text-sm font-bold transition-colors cursor-pointer"
+                className="px-4 py-2.5 border border-[var(--border-strong)] font-mono text-xs uppercase cursor-pointer"
               >
                 Cancelar Edição
               </button>
@@ -767,117 +684,104 @@ export function MappingBuilder() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 bg-green-600 hover:bg-green-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold p-3 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-2 text-sm"
+              className="flex-1 py-2.5 px-4 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] hover:opacity-90 disabled:opacity-50 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              {submitting && <Loader2 size={16} className="animate-spin" />}
-              {submitting ? 'Salvando...' : editingMappingId ? 'Salvar Alterações do Mapeamento' : 'Salvar Contrato de Ingestão no Banco'}
+              {submitting && <Loader2 size={14} className="animate-spin" />}
+              <span>
+                {submitting
+                  ? 'Salvando...'
+                  : editingMappingId
+                    ? 'Salvar Alterações'
+                    : 'Salvar Contrato JSONB'}
+              </span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Listagem de Mapeamentos Existentes */}
-      <div className="mt-12 border-t border-slate-200 dark:border-gray-800 pt-6">
-        <h3 className="text-lg font-bold mb-4 text-slate-800 dark:text-gray-200">
+      {/* Active Mappings */}
+      <div className="space-y-4">
+        <h3 className="font-mono text-xs uppercase tracking-widest text-[var(--ink-muted)]">
           Mapeamentos Ativos do Projeto
         </h3>
 
         {loadingMappings ? (
-          <div className="flex items-center justify-center py-6 text-slate-400 dark:text-gray-500 gap-2 text-sm">
-            <Loader2 size={18} className="animate-spin" /> Carregando mapeamentos...
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center font-mono text-xs text-[var(--ink-secondary)]">
+            CARREGANDO MAPEAMENTOS...
           </div>
-        ) : mappings.filter(m => projectIntegrations.map(i => String(i.id)).includes(String(m.integration_id))).length === 0 ? (
-          <div className="p-4 bg-slate-50 dark:bg-gray-950 rounded-xl border border-slate-200 dark:border-gray-800/60 text-center text-sm text-slate-400 dark:text-gray-500">
+        ) : mappings.filter((m) =>
+            projectIntegrations.map((i) => String(i.id)).includes(String(m.integration_id)),
+          ).length === 0 ? (
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center font-mono text-xs text-[var(--ink-muted)]">
             Nenhum contrato de mapeamento cadastrado para este projeto.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] bg-[var(--bg-surface)]">
             {mappings
-              .filter(m => projectIntegrations.map(i => String(i.id)).includes(String(m.integration_id)))
+              .filter((m) =>
+                projectIntegrations.map((i) => String(i.id)).includes(String(m.integration_id)),
+              )
               .map((m) => {
-                const integrationName = projectIntegrations.find(
-                  (i) => String(i.id) === String(m.integration_id)
-                )?.name || 'Conexão Desconhecida';
-                
+                const integrationName =
+                  projectIntegrations.find((i) => String(i.id) === String(m.integration_id))
+                    ?.name || 'Conexão';
                 const fieldsRules = m.rules?.fields || [];
                 const targetObject = m.rules?.target_object;
                 const isExpanded = expandedMappingId === m.id;
 
                 return (
-                  <div
-                    key={m.id}
-                    className="bg-slate-50 dark:bg-gray-950 rounded-xl border border-slate-200 dark:border-gray-800 overflow-hidden transition-all duration-200 shadow-xs"
-                  >
-                    {/* Linha Resumo - Botão Gatilho do Acordeão */}
+                  <div key={m.id}>
                     <button
                       type="button"
                       onClick={() => setExpandedMappingId(isExpanded ? null : m.id)}
-                      className="w-full text-left p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-100/50 dark:hover:bg-gray-900/40 transition-colors"
+                      className="w-full text-left p-4 flex items-center justify-between gap-4 hover:bg-[var(--bg-elevated)] cursor-pointer"
                     >
-                      <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-3 gap-3 md:items-center">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                            {m.name}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-gray-400 font-mono">
-                          Gatilho: <span className="text-blue-600 dark:text-blue-400">{m.event_type}</span>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-gray-400">
-                          Destino: <span className="font-semibold text-slate-700 dark:text-gray-300">{integrationName}</span>
-                          {targetObject && <span className="ml-1 text-[10px] bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded">{targetObject}</span>}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 flex-shrink-0">
-                        <span className="text-xs text-slate-400">
-                          {fieldsRules.length} {fieldsRules.length === 1 ? 'regra' : 'regras'}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 flex-1 min-w-0 text-xs">
+                        <span className="font-semibold truncate">{m.name}</span>
+                        <span className="font-mono text-[var(--ink-secondary)] truncate">
+                          event_type: {m.event_type}
                         </span>
-                        {isExpanded ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+                        <span className="font-mono text-[var(--ink-secondary)] truncate">
+                          {integrationName}
+                          {targetObject ? ` · ${targetObject}` : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-muted)]">
+                        <span>{fieldsRules.length} regras</span>
+                        {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                       </div>
                     </button>
 
-                    {/* Detalhes Expansíveis */}
                     {isExpanded && (
-                      <div className="p-4 border-t border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-4">
-                        <div className="space-y-2">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                            Regras de Mapeamento de Campos
-                          </h4>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                            {fieldsRules.map((rule, idx) => (
-                              <div
-                                key={idx}
-                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 text-xs font-mono"
-                              >
-                                <span className="text-slate-700 dark:text-gray-300">{rule.source}</span>
-                                <div className="flex items-center gap-1.5 text-slate-400">
-                                  {rule.transform && (
-                                    <span className="text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded font-sans">
-                                      {rule.transform}
-                                    </span>
-                                  )}
-                                  <ArrowRight size={12} />
-                                </div>
-                                <span className="text-blue-600 dark:text-blue-400 font-bold">{rule.target}</span>
-                              </div>
-                            ))}
-                          </div>
+                      <div className="p-4 border-t border-[var(--border-hairline)] bg-[var(--bg-ground)] space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {fieldsRules.map((rule, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center justify-between font-mono text-xs"
+                            >
+                              <span>{rule.source}</span>
+                              <span className="text-[var(--ink-muted)]">
+                                {rule.transform ? `[${rule.transform}] ` : ''}→
+                              </span>
+                              <span className="font-semibold">{rule.target}</span>
+                            </div>
+                          ))}
                         </div>
 
-                        {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
-                          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-gray-800/80">
+                        {isWritable && (
+                          <div className="flex justify-end gap-2 pt-2">
                             <button
                               type="button"
                               onClick={() => handleStartEdit(m)}
-                              className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-1.5 border border-[var(--border-strong)] font-mono text-xs uppercase cursor-pointer"
                             >
                               Editar Contrato
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteMapping(m.id)}
-                              className="px-3 py-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/60 text-red-600 dark:text-red-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-1.5 border border-[var(--state-danger)] text-[var(--state-danger)] font-mono text-xs uppercase cursor-pointer"
                             >
                               Excluir Contrato
                             </button>

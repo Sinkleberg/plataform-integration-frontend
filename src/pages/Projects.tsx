@@ -1,8 +1,18 @@
 // src/pages/Projects.tsx
 import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Eye,
+  EyeOff,
+  Copy,
+  CheckCircle2,
+  FolderPlus,
+  Loader2,
+  AlertCircle,
+  Terminal,
+} from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { api } from '@/api/api';
-import { Eye, EyeOff, Copy, CheckCircle2, FolderPlus, Loader2, AlertCircle } from 'lucide-react';
+import { getApiBaseUrl } from '@/config/env';
 
 interface Project {
   id: string;
@@ -14,36 +24,51 @@ export function Projects() {
   const { activeProjectId, setActiveProject, user } = useAuthStore();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [revealedId, setRevealedId] = useState<string | null>(null);
+  const [curlProjectId, setCurlProjectId] = useState<string | null>(null);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Criação de novo projeto
   const [showNewForm, setShowNewForm] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const fetchProjects = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const isWritable = user?.role === 'master_admin' || user?.role === 'admin_customer';
+  const apiBase = getApiBaseUrl();
+
+  const reloadProjects = useCallback(async () => {
     try {
       const res = await api.get('/api/v1/projects');
-      setProjects(res.data);
+      setProjects(Array.isArray(res.data) ? res.data : []);
+      setError(null);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
       setError(apiErr.response?.data?.error || 'Não foi possível carregar os projetos.');
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchProjects();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [fetchProjects]);
+    let active = true;
+    async function loadInitial() {
+      try {
+        const res = await api.get('/api/v1/projects');
+        if (!active) return;
+        setProjects(Array.isArray(res.data) ? res.data : []);
+        setError(null);
+      } catch (err: unknown) {
+        if (!active) return;
+        const apiErr = err as { response?: { data?: { error?: string } } };
+        setError(apiErr.response?.data?.error || 'Não foi possível carregar os projetos.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadInitial();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,150 +94,205 @@ export function Projects() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 bg-white dark:bg-gray-900 text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-gray-800 shadow-sm transition-all duration-200">
-      <div className="flex justify-between items-center mb-6 border-b border-slate-200 dark:border-gray-800 pb-3">
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div>
-          <h2 className="text-xl font-bold">Fase 1 — Projetos de Ingestão</h2>
-          <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-            Selecione um projeto ativo para desbloquear os conectores do pipeline.
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Projetos de Ingestão
+          </h2>
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Selecione o escopo ativo para gerenciar conectores, mapeamentos JSONB e observabilidade.
           </p>
         </div>
-        {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
+
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowNewForm((v) => !v)}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
+            type="button"
+            onClick={reloadProjects}
+            className="px-3 py-2 border border-[var(--border-hairline)] hover:border-[var(--border-strong)] font-mono text-xs uppercase tracking-wider text-[var(--ink-secondary)] cursor-pointer"
           >
-            <FolderPlus size={16} /> Novo Projeto
+            Atualizar
           </button>
-        )}
+          {isWritable && (
+            <button
+              type="button"
+              onClick={() => setShowNewForm((v) => !v)}
+              className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] hover:opacity-90 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+            >
+              <FolderPlus size={14} />
+              <span>Novo Projeto</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Formulário inline de criação */}
       {showNewForm && (
         <form
           onSubmit={handleCreateProject}
-          className="mb-5 flex gap-3 items-center bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 rounded-xl p-4"
+          className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
         >
           <input
             type="text"
             required
             value={newProjectName}
             onChange={(e) => setNewProjectName(e.target.value)}
-            placeholder="Nome do novo projeto"
-            className="flex-1 bg-white dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-lg p-2 text-sm outline-none focus:border-blue-500 transition-all"
+            placeholder="Nome do novo projeto (ex: Checkout Events)"
+            className="flex-1 bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--ink-primary)]"
           />
-          <button
-            type="submit"
-            disabled={creating}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition-all"
-          >
-            {creating && <Loader2 size={14} className="animate-spin" />}
-            Criar
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowNewForm(false)}
-            className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 transition-colors cursor-pointer"
-          >
-            Cancelar
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={creating}
+              className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {creating && <Loader2 size={13} className="animate-spin" />}
+              <span>Criar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNewForm(false)}
+              className="px-3 py-2 border border-[var(--border-hairline)] font-mono text-xs uppercase text-[var(--ink-secondary)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
         </form>
       )}
 
-      {/* Estados de carregamento e erro */}
       {loading && (
-        <div className="flex items-center justify-center py-12 text-slate-400 dark:text-gray-500 gap-2 text-sm">
-          <Loader2 size={18} className="animate-spin" /> Carregando projetos...
+        <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          {[1, 2].map((i) => (
+            <div key={i} className="p-5 animate-pulse space-y-3">
+              <div className="h-4 w-48 bg-[var(--bg-elevated)]" />
+              <div className="h-10 w-full bg-[var(--bg-elevated)]" />
+            </div>
+          ))}
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-lg p-3 mb-4">
-          <AlertCircle size={14} className="flex-shrink-0" />
-          {error}
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{error}</span>
         </div>
       )}
 
       {!loading && !error && projects.length === 0 && (
-        <div className="text-center py-12 text-slate-400 dark:text-gray-500 text-sm">
-          Nenhum projeto encontrado. Crie o primeiro projeto acima.
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-secondary)]">
+          Nenhum projeto encontrado. Crie o primeiro projeto para gerar uma chave <code className="font-mono">X-API-KEY</code>.
         </div>
       )}
 
-      <div className="space-y-4">
-        {projects.map((proj) => {
-          const isSelected = activeProjectId === proj.id;
-          const isRevealed = revealedId === proj.id;
-          const isCopied = copiedId === proj.id;
+      {!loading && projects.length > 0 && (
+        <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          {projects.map((proj) => {
+            const isSelected = activeProjectId === proj.id;
+            const isRevealed = revealedId === proj.id;
+            const isCopied = copiedId === proj.id;
+            const showCurl = curlProjectId === proj.id;
 
-          return (
-            <div
-              key={proj.id}
-              className={`p-5 rounded-xl border transition-all ${
-                isSelected
-                  ? 'bg-slate-50 dark:bg-gray-950 border-blue-600 shadow-md'
-                  : 'bg-white dark:bg-gray-950/40 border-slate-200 dark:border-gray-800 hover:border-slate-300 dark:hover:border-gray-700'
-              }`}
-            >
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h3 className="font-semibold text-base text-slate-900 dark:text-white">{proj.name}</h3>
-                  <span className="text-[10px] text-slate-400 dark:text-gray-500 font-mono">ID: {proj.id}</span>
-                </div>
-                <button
-                  onClick={() => setActiveProject(proj.id)}
-                  className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-600 text-white cursor-default shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300'
-                  }`}
-                >
-                  {isSelected ? '✓ Escopo Ativo' : 'Ativar Projeto'}
-                </button>
-              </div>
+            return (
+              <div key={proj.id} className="flex items-stretch">
+                <div
+                  className="w-2 flex-shrink-0"
+                  style={{
+                    backgroundColor: isSelected ? 'var(--state-success)' : 'var(--border-hairline)',
+                  }}
+                  aria-hidden="true"
+                />
+                <div className="flex-1 p-5 space-y-4 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold text-[var(--ink-primary)] truncate">
+                        {proj.name}
+                      </h3>
+                      <div className="font-mono text-[11px] text-[var(--ink-muted)] truncate mt-0.5">
+                        UUID: {proj.id}
+                      </div>
+                    </div>
 
-              <div className="mt-4 bg-slate-100 dark:bg-gray-900 p-3 rounded-lg border border-slate-200 dark:border-gray-800 flex items-center justify-between gap-4">
-                <div className="flex flex-col gap-1 w-full">
-                  <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-gray-500 tracking-wider">
-                    Cabeçalho HTTP (X-API-KEY)
-                  </span>
-                  {(user?.role === 'master_admin' || user?.role === 'admin_customer') ? (
-                    <span className="font-mono text-sm text-slate-700 dark:text-gray-300 block select-all truncate">
-                      {isRevealed ? proj.api_key : 'p_xxxx_••••••••••••••••••••••••••••••••'}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-xs text-slate-400 dark:text-gray-500 block truncate italic">
-                      Apenas administradores podem visualizar ou copiar chaves de API.
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {isWritable && (
+                        <button
+                          type="button"
+                          onClick={() => setCurlProjectId(showCurl ? null : proj.id)}
+                          className="px-3 py-1.5 border border-[var(--border-hairline)] hover:border-[var(--border-strong)] font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Terminal size={12} />
+                          <span>cURL</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveProject(proj.id)}
+                        className={`px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[var(--state-success)] text-[#0D0E10]'
+                            : 'border border-[var(--border-strong)] text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)]'
+                        }`}
+                      >
+                        {isSelected ? 'Escopo Ativo' : 'Ativar Projeto'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* X-API-KEY Box */}
+                  <div className="border border-[var(--border-hairline)] bg-[var(--bg-ground)] px-3.5 py-2.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+                        X-API-KEY (INGESTÃO)
+                      </div>
+                      {isWritable ? (
+                        <div className="font-mono text-xs text-[var(--ink-primary)] truncate mt-0.5 select-all">
+                          {isRevealed ? proj.api_key : 'p_xxxx_••••••••••••••••••••••••••••••••'}
+                        </div>
+                      ) : (
+                        <div className="font-mono text-xs text-[var(--ink-muted)] italic mt-0.5">
+                          Apenas administradores podem visualizar ou copiar chaves de API.
+                        </div>
+                      )}
+                    </div>
+
+                    {isWritable && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setRevealedId(isRevealed ? null : proj.id)}
+                          aria-label={isRevealed ? 'Mascarar chave' : 'Exibir chave'}
+                          className="p-2 border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                        >
+                          {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(proj.api_key, proj.id)}
+                          aria-label="Copiar chave API"
+                          className="p-2 border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                        >
+                          {isCopied ? (
+                            <CheckCircle2 size={14} style={{ color: 'var(--state-success)' }} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {showCurl && isWritable && (
+                    <pre className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-ground)] font-mono text-[11px] text-[var(--ink-primary)] overflow-x-auto">
+                      {`curl -X POST ${apiBase}/api/v1/events \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-KEY: ${isRevealed ? proj.api_key : '<SUA_API_KEY>'}" \\
+  -d '{"external_id":"evt_demo_1","event_type":"order.paid","payload":{"data":{"id":"ORD-1","status":"paid","amount":19900,"customer":{"email":"dev@acme.dev"}}}}'`}
+                    </pre>
                   )}
                 </div>
-                {(user?.role === 'master_admin' || user?.role === 'admin_customer') && (
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => setRevealedId(isRevealed ? null : proj.id)}
-                      className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
-                      title={isRevealed ? 'Mascarar chave' : 'Exibir chave'}
-                    >
-                      {isRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                    <button
-                      onClick={() => handleCopy(proj.api_key, proj.id)}
-                      className={`p-2 rounded-lg transition-colors cursor-pointer ${
-                        isCopied
-                          ? 'text-green-600 bg-green-100 dark:text-green-400 dark:bg-gray-800'
-                          : 'text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-800'
-                      }`}
-                      title="Copiar token"
-                    >
-                      {isCopied ? <CheckCircle2 size={16} /> : <Copy size={16} />}
-                    </button>
-                  </div>
-                )}
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

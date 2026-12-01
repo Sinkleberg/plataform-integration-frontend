@@ -1,15 +1,10 @@
 // src/api/api.ts
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
-
-// Sanitiza a URL base para garantir que nunca haja sufixo /api/v1 duplicado no host
-const getCleanBaseUrl = (): string => {
-  const envUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-  return envUrl.replace(/\/+api\/+v1\/?$/i, '').replace(/\/+$/, '');
-};
+import { getApiBaseUrl } from '@/config/env';
 
 export const api = axios.create({
-  baseURL: getCleanBaseUrl(),
+  baseURL: getApiBaseUrl(),
 });
 
 // Injeta o token JWT no header de toda requisição autenticada

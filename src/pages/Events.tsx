@@ -1,36 +1,43 @@
+// src/pages/Events.tsx
 import { useState, useEffect, useCallback } from 'react';
+import {
+  RefreshCw,
+  Copy,
+  Check,
+  Eye,
+  RotateCw,
+  Loader2,
+  X,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react';
 import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
-import { 
-  RefreshCw, 
-  Activity, 
-  CheckCircle2, 
-  XCircle, 
-  AlertCircle, 
-  Copy, 
-  Check, 
-  Eye, 
-  RotateCw, 
-  Loader2 
-} from 'lucide-react';
 
 interface Job {
-  id: number;
+  id: number | string;
   status: string;
   error_message: string | null;
   created_at: string;
 }
 
 interface EventDetail {
-  id: number;
+  id: number | string;
   external_id: string;
   event_type: string;
   status: string;
-  project_id: number;
+  project_id: number | string;
   created_at: string;
   updated_at: string;
   payload?: unknown;
   jobs?: Job[];
+}
+
+function statusColor(status: string): string {
+  const s = status.toUpperCase();
+  if (s === 'SUCCESS') return 'var(--state-success)';
+  if (s === 'FAILED') return 'var(--state-danger)';
+  return 'var(--state-warn)';
 }
 
 export function Events() {
@@ -39,47 +46,49 @@ export function Events() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtros
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<string>('');
-
-  // Polling e Refresh
-  const [refreshInterval, setRefreshInterval] = useState<number>(0); // 0 = manual
+  const [refreshInterval, setRefreshInterval] = useState<number>(0);
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
-  // Modal de Detalhes
-  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<number | string | null>(null);
   const [eventDetail, setEventDetail] = useState<EventDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Ações de Retry
   const [retrying, setRetrying] = useState(false);
-  const [retryStatus, setRetryStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [retryStatus, setRetryStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
-  const fetchEvents = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const params: Record<string, string> = {};
-      if (statusFilter) params.status = statusFilter;
-      if (typeFilter) params.event_type = typeFilter;
+  const fetchEvents = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const params: Record<string, string> = {};
+        if (statusFilter) params.status = statusFilter;
+        if (typeFilter) params.event_type = typeFilter;
 
-      const res = await api.get('/api/v1/events', { params });
-      // Trata envelopamento paginado { data: [...], meta: {...} } ou array direto
-      const rawEvents = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-      const filtered = rawEvents.filter((e: EventDetail) => String(e.project_id) === String(activeProjectId));
-      setEvents(filtered);
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar eventos.');
-    } finally {
-      setLoading(false);
-      setManualRefreshing(false);
-    }
-  }, [activeProjectId, statusFilter, typeFilter]);
+        const res = await api.get('/api/v1/events', { params });
+        const rawEvents = Array.isArray(res.data) ? res.data : res.data?.data || [];
+        const filtered = rawEvents.filter(
+          (e: EventDetail) => String(e.project_id) === String(activeProjectId),
+        );
+        setEvents(filtered);
+      } catch (err: unknown) {
+        const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+        setError(apiErr.response?.data?.error || apiErr.message || 'Falha ao carregar eventos.');
+      } finally {
+        setLoading(false);
+        setManualRefreshing(false);
+      }
+    },
+    [activeProjectId, statusFilter, typeFilter],
+  );
 
-  const fetchEventDetail = useCallback(async (id: number) => {
+  const fetchEventDetail = useCallback(async (id: number | string) => {
     setLoadingDetail(true);
     setRetryStatus(null);
     try {
@@ -92,27 +101,6 @@ export function Events() {
     }
   }, []);
 
-  const handleRetry = async (id: number) => {
-    setRetrying(true);
-    setRetryStatus(null);
-    try {
-      const res = await api.post(`/api/v1/events/${id}/retry`);
-      setRetryStatus({ type: 'success', message: res.data.message });
-      // Atualiza o detalhe e a listagem
-      fetchEventDetail(id);
-      fetchEvents(true);
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      setRetryStatus({ 
-        type: 'error', 
-        message: apiErr.response?.data?.error || apiErr.message || 'Falha ao reprocessar evento.' 
-      });
-    } finally {
-      setRetrying(false);
-    }
-  };
-
-  // Efeito de Polling / Auto Refresh
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchEvents();
@@ -122,9 +110,7 @@ export function Events() {
     if (refreshInterval > 0) {
       pollTimer = setInterval(() => {
         fetchEvents(true);
-        if (selectedEventId) {
-          fetchEventDetail(selectedEventId);
-        }
+        if (selectedEventId) fetchEventDetail(selectedEventId);
       }, refreshInterval * 1000);
     }
 
@@ -142,296 +128,308 @@ export function Events() {
         setEventDetail(null);
       }
     }, 0);
-    return () => {
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [selectedEventId, fetchEventDetail]);
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleRetry = async (id: number | string) => {
+    setRetrying(true);
+    setRetryStatus(null);
+    try {
+      const res = await api.post(`/api/v1/events/${id}/retry`);
+      setRetryStatus({ type: 'success', message: res.data?.message || 'Evento re-enfileirado.' });
+      await fetchEventDetail(id);
+      await fetchEvents(true);
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
+      setRetryStatus({
+        type: 'error',
+        message: apiErr.response?.data?.error || apiErr.message || 'Falha ao reprocessar evento.',
+      });
+    } finally {
+      setRetrying(false);
+    }
   };
 
   const handleManualRefresh = () => {
     setManualRefreshing(true);
     fetchEvents();
-    if (selectedEventId) {
-      fetchEventDetail(selectedEventId);
-    }
+    if (selectedEventId) fetchEventDetail(selectedEventId);
+  };
+
+  const copyPayload = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 dark:border-gray-800 pb-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
         <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-gray-100">
-            <Activity className="text-blue-600" size={24} /> Mesa de Eventos
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--ink-primary)]">
+            Mesa de Eventos
           </h2>
-          <p className="text-sm text-slate-400 dark:text-gray-500">
-            Monitore a recepção de webhooks e ingestion payloads em tempo real.
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Registro imutável de ingestões recebidas via <code className="font-mono">X-API-KEY</code> com inspeção de payload e reprocessamento.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Configuração de Auto-refresh */}
-          <div className="flex items-center gap-2 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-lg px-2.5 py-1.5 shadow-xs">
-            <span className="text-xs text-slate-400 dark:text-gray-500 font-medium">Atualizar:</span>
-            <select
-              value={refreshInterval}
-              onChange={(e) => setRefreshInterval(Number(e.target.value))}
-              className="text-xs bg-transparent text-slate-700 dark:text-gray-300 outline-none cursor-pointer border-none font-bold"
-            >
-              <option value={0}>Manual</option>
-              <option value={10}>A cada 10s</option>
-              <option value={30}>A cada 30s</option>
-              <option value={60}>A cada 60s</option>
-            </select>
-          </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Intervalo de atualização"
+            value={refreshInterval}
+            onChange={(e) => setRefreshInterval(Number(e.target.value))}
+            className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-3 py-2 font-mono text-xs text-[var(--ink-primary)] outline-none"
+          >
+            <option value={0}>Manual</option>
+            <option value={10}>Auto 10s</option>
+            <option value={30}>Auto 30s</option>
+            <option value={60}>Auto 60s</option>
+          </select>
 
           <button
+            type="button"
             onClick={handleManualRefresh}
             disabled={loading || manualRefreshing}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
+            className="px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] disabled:opacity-50 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
           >
             <RefreshCw size={13} className={manualRefreshing ? 'animate-spin' : ''} />
-            Recarregar
+            <span>Recarregar</span>
           </button>
         </div>
       </div>
 
-      {/* Filtros rápidos */}
-      <div className="flex flex-wrap gap-3 bg-white dark:bg-gray-900 p-4 rounded-xl border border-slate-200 dark:border-gray-800/60 shadow-xs">
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 tracking-wider">Filtrar por Status</span>
+      {/* Filters */}
+      <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-end gap-4">
+        <div className="min-w-[160px]">
+          <label
+            htmlFor="events-status-filter"
+            className="block font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-1"
+          >
+            STATUS
+          </label>
           <select
+            id="events-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-md p-1.5 text-xs outline-none focus:border-blue-500 text-slate-800 dark:text-gray-200"
+            className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-1.5 font-mono text-xs text-[var(--ink-primary)] outline-none"
           >
             <option value="">Todos</option>
-            <option value="PENDING">PENDING (Pendente)</option>
             <option value="SUCCESS">SUCCESS (Sucesso)</option>
-            <option value="FAILED">FAILED (Falha)</option>
+            <option value="PENDING">PENDING (Na fila)</option>
+            <option value="PROCESSING">PROCESSING (Processando)</option>
+            <option value="FAILED">FAILED (Falhou)</option>
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[200px]">
-          <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 tracking-wider">Filtrar por Tipo (event_type)</span>
+        <div className="min-w-[220px] flex-1 max-w-sm">
+          <label
+            htmlFor="events-type-filter"
+            className="block font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)] mb-1"
+          >
+            EVENT TYPE
+          </label>
           <input
+            id="events-type-filter"
             type="text"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            placeholder="ex: delivery_completed"
-            className="w-full bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-md p-1.5 text-xs outline-none focus:border-blue-500 text-slate-800 dark:text-gray-200"
+            placeholder="ex: order.paid"
+            className="w-full bg-[var(--bg-ground)] border border-[var(--border-strong)] px-3 py-1.5 font-mono text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
           />
         </div>
       </div>
 
-      {/* Tabela de Eventos */}
-      {loading && events.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-400 dark:text-gray-500 gap-2">
-          <Loader2 size={32} className="animate-spin text-blue-600" />
-          <span className="text-sm">Buscando eventos da fila...</span>
-        </div>
-      ) : error ? (
-        <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl text-red-600 dark:text-red-400 text-sm">
-          {error}
-        </div>
-      ) : events.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl shadow-xs">
-          <Activity className="mx-auto text-slate-300 dark:text-gray-700 mb-3" size={36} />
-          <p className="text-slate-500 dark:text-gray-400 font-medium">Nenhum evento encontrado</p>
-          <p className="text-xs text-slate-400 dark:text-gray-500 mt-1">Dispare payloads usando a API Key do projeto para ver dados aqui.</p>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-gray-900 rounded-xl border border-slate-200 dark:border-gray-800 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-gray-800/40 text-slate-500 dark:text-gray-400 text-[10px] uppercase font-bold tracking-wider border-b border-slate-200 dark:border-gray-800">
-                  <th className="py-3 px-4">ID</th>
-                  <th className="py-3 px-4">External ID</th>
-                  <th className="py-3 px-4">Tipo (event_type)</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Data/Hora Ingestão</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-gray-800/50 text-sm">
-                {events.map((e) => (
-                  <tr key={e.id} className="hover:bg-slate-50/50 dark:hover:bg-gray-800/20 transition-colors">
-                    <td className="py-3.5 px-4 font-mono text-xs text-slate-400 dark:text-gray-500">#{e.id}</td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-gray-200">{e.external_id}</td>
-                    <td className="py-3.5 px-4 font-mono text-xs text-blue-600 dark:text-blue-400">{e.event_type}</td>
-                    <td className="py-3.5 px-4">
-                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                        e.status === 'SUCCESS' 
-                          ? 'bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400 border border-green-200/55 dark:border-green-900/40' 
-                          : e.status === 'FAILED'
-                            ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border border-red-200/55 dark:border-red-900/40'
-                            : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border border-amber-200/55 dark:border-amber-900/40'
-                      }`}>
-                        {e.status === 'SUCCESS' && <CheckCircle2 size={10} />}
-                        {e.status === 'FAILED' && <XCircle size={10} />}
-                        {e.status === 'PENDING' && <AlertCircle size={10} />}
-                        {e.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-400 dark:text-gray-500">
-                      {new Date(e.created_at).toLocaleString('pt-BR')}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedEventId(e.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                      >
-                        <Eye size={13} /> Detalhes
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {error && (
+        <div className="border border-[var(--state-danger)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--state-danger)] flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Modal de Detalhes do Evento */}
+      {!error && events.length === 0 && !loading && (
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
+          <div className="font-mono text-xs uppercase tracking-widest text-[var(--ink-muted)]">
+            NENHUM EVENTO REGISTRADO
+          </div>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            Envie um payload para <code className="font-mono">POST /api/v1/events</code> usando a API Key do projeto ativo.
+          </p>
+        </div>
+      )}
+
+      {events.length > 0 && (
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+                <th className="py-3 px-4">External ID</th>
+                <th className="py-3 px-4">Event Type</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Recebido em</th>
+                <th className="py-3 px-4 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] text-xs">
+              {events.map((evt) => (
+                <tr key={evt.id} className="hover:bg-[var(--bg-elevated)]/60 transition-colors">
+                  <td className="py-3 px-4 font-mono text-[var(--ink-primary)]">{evt.external_id}</td>
+                  <td className="py-3 px-4 font-mono text-[var(--ink-secondary)]">{evt.event_type}</td>
+                  <td className="py-3 px-4">
+                    <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase">
+                      <span
+                        className="w-2 h-2 inline-block"
+                        style={{ backgroundColor: statusColor(evt.status) }}
+                      />
+                      <span>{evt.status}</span>
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 font-mono text-[var(--ink-muted)] tabular-nums">
+                    {new Date(evt.created_at).toLocaleString('pt-BR')}
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEventId(evt.id)}
+                      className="px-3 py-1 border border-[var(--border-strong)] hover:border-[var(--ink-primary)] font-mono text-[11px] uppercase tracking-wider text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye size={12} />
+                      <span>Inspecionar</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Event Detail Modal */}
       {selectedEventId && (
-        <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-xl w-full max-w-3xl shadow-xl overflow-hidden my-8 max-h-[90vh] flex flex-col">
-            
-            {/* Cabeçalho */}
-            <div className="p-5 border-b border-slate-200 dark:border-gray-800 flex justify-between items-center bg-slate-50 dark:bg-gray-900">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto border border-[var(--border-strong)] bg-[var(--bg-surface)]">
+            <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                  Detalhes do Evento #{selectedEventId}
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-muted)]">
+                  INSPEÇÃO DE EVENTO
+                </div>
+                <h3 className="font-mono text-sm font-semibold text-[var(--ink-primary)]">
+                  {eventDetail?.external_id || `#${selectedEventId}`}
                 </h3>
-                {eventDetail && (
-                  <p className="text-xs text-slate-400 dark:text-gray-500 mt-0.5">
-                    External ID: <span className="font-semibold text-slate-600 dark:text-gray-300">{eventDetail.external_id}</span>
-                  </p>
-                )}
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedEventId(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer text-sm font-semibold p-1"
+                aria-label="Fechar detalhes"
+                className="p-1.5 border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
               >
-                ✕ Fechar
+                <X size={15} />
               </button>
             </div>
 
-            {/* Conteúdo com Scroll */}
-            <div className="p-6 space-y-6 overflow-y-auto flex-1">
+            <div className="p-5 space-y-4">
               {loadingDetail ? (
-                <div className="flex justify-center items-center py-20">
-                  <Loader2 className="animate-spin text-blue-600" size={24} />
+                <div className="py-10 flex items-center justify-center gap-2 font-mono text-xs text-[var(--ink-muted)]">
+                  <Loader2 size={16} className="animate-spin" /> CARREGANDO PAYLOAD...
                 </div>
               ) : eventDetail ? (
                 <>
-                  {/* Status & Reprocessamento */}
-                  <div className="flex justify-between items-center gap-4 bg-slate-50 dark:bg-gray-800/40 p-4 rounded-xl border border-slate-200 dark:border-gray-800">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 block mb-1">Status Atual</span>
-                      <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                        eventDetail.status === 'SUCCESS' 
-                          ? 'bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400 border border-green-200/55 dark:border-green-900/40' 
-                          : eventDetail.status === 'FAILED'
-                            ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border border-red-200/55 dark:border-red-900/40'
-                            : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border border-amber-200/55 dark:border-amber-900/40'
-                      }`}>
-                        {eventDetail.status}
-                      </span>
-                    </div>
-
-                    {eventDetail.status === 'FAILED' && (
-                      <button
-                        onClick={() => handleRetry(eventDetail.id)}
-                        disabled={retrying}
-                        className="flex items-center gap-1.5 bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-bold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs"
-                      >
-                        <RotateCw size={13} className={retrying ? 'animate-spin' : ''} />
-                        Reprocessar Evento
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Feedback do Retry */}
                   {retryStatus && (
-                    <div className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
-                      retryStatus.type === 'success'
-                        ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-900 text-green-700 dark:text-green-400'
-                        : 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900 text-red-600 dark:text-red-400'
-                    }`}>
-                      {retryStatus.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
-                      {retryStatus.message}
+                    <div
+                      className="border p-3 text-xs font-mono flex items-center gap-2"
+                      style={{
+                        borderColor:
+                          retryStatus.type === 'success'
+                            ? 'var(--state-success)'
+                            : 'var(--state-danger)',
+                        color:
+                          retryStatus.type === 'success'
+                            ? 'var(--state-success)'
+                            : 'var(--state-danger)',
+                      }}
+                    >
+                      {retryStatus.type === 'success' ? (
+                        <CheckCircle2 size={14} />
+                      ) : (
+                        <AlertCircle size={14} />
+                      )}
+                      <span>{retryStatus.message}</span>
                     </div>
                   )}
 
-                  {/* Payload JSON Ingerido */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 tracking-wider">Payload Ingerido (Origem)</span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                      PAYLOAD JSON
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
-                        onClick={() => copyToClipboard(JSON.stringify(eventDetail.payload, null, 2))}
-                        className="flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        type="button"
+                        onClick={() =>
+                          copyPayload(JSON.stringify(eventDetail.payload ?? {}, null, 2))
+                        }
+                        className="px-2.5 py-1 border border-[var(--border-hairline)] font-mono text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
                       >
-                        {copied ? <Check size={11} /> : <Copy size={11} />}
-                        {copied ? 'Copiado!' : 'Copiar JSON'}
+                        {copied ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copied ? 'Copiado' : 'Copiar'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={retrying}
+                        onClick={() => handleRetry(eventDetail.id)}
+                        className="px-3 py-1 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] disabled:opacity-50 font-mono text-[11px] uppercase inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {retrying ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <RotateCw size={12} />
+                        )}
+                        <span>Reprocessar</span>
                       </button>
                     </div>
-                    <pre className="p-4 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto text-xs font-mono max-h-60 border border-slate-800">
-                      {JSON.stringify(eventDetail.payload, null, 2)}
-                    </pre>
                   </div>
 
-                  {/* Histórico de Despachos (Jobs) */}
-                  <div className="space-y-3">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-gray-500 tracking-wider block">Histórico de Despachos Associados</span>
-                    {!eventDetail.jobs || eventDetail.jobs.length === 0 ? (
-                      <p className="text-xs text-slate-400 dark:text-gray-500">Nenhum despacho (job) registrado para este evento.</p>
-                    ) : (
-                      <div className="border border-slate-200 dark:border-gray-800 rounded-lg overflow-hidden divide-y divide-slate-100 dark:divide-gray-800">
+                  <pre className="p-4 bg-[var(--bg-ground)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--ink-primary)] overflow-x-auto max-h-64">
+                    {JSON.stringify(eventDetail.payload ?? {}, null, 2)}
+                  </pre>
+
+                  {eventDetail.jobs && eventDetail.jobs.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                        DESPACHOS ({eventDetail.jobs.length})
+                      </div>
+                      <div className="border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
                         {eventDetail.jobs.map((job) => (
-                          <div key={job.id} className="p-3 bg-slate-50/50 dark:bg-gray-900/40 text-xs">
-                            <div className="flex justify-between items-center gap-4 flex-wrap mb-1">
-                              <span className="font-semibold text-slate-700 dark:text-gray-300">Job #{job.id}</span>
-                              <div className="flex items-center gap-2">
-                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase ${
-                                  job.status === 'SUCCESS' ? 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-400' : 'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-400'
-                                }`}>
-                                  {job.status}
-                                </span>
-                                <span className="text-[10px] text-slate-400 dark:text-gray-500">
-                                  {new Date(job.created_at).toLocaleString('pt-BR')}
-                                </span>
-                              </div>
+                          <div
+                            key={job.id}
+                            className="p-3 flex items-start justify-between gap-3 font-mono text-xs"
+                          >
+                            <div>
+                              <span
+                                className="uppercase font-semibold"
+                                style={{ color: statusColor(job.status) }}
+                              >
+                                {job.status}
+                              </span>
+                              {job.error_message && (
+                                <p className="text-[var(--ink-secondary)] mt-1">
+                                  {job.error_message}
+                                </p>
+                              )}
                             </div>
-                            {job.error_message && (
-                              <pre className="mt-1.5 p-2 bg-red-50 dark:bg-red-950/10 border border-red-100 dark:border-red-950/40 rounded text-red-600 dark:text-red-400 overflow-x-auto whitespace-pre-wrap font-mono text-[10px] leading-relaxed">
-                                {job.error_message}
-                              </pre>
-                            )}
+                            <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                              #{String(job.id).slice(0, 8)}
+                            </span>
                           </div>
                         ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </>
-              ) : (
-                <p className="text-sm text-slate-400 text-center">Incapaz de carregar detalhes.</p>
-              )}
-            </div>
-
-            {/* Rodapé */}
-            <div className="p-4 border-t border-slate-200 dark:border-gray-800 bg-slate-50 dark:bg-gray-900 flex justify-end">
-              <button
-                onClick={() => setSelectedEventId(null)}
-                className="bg-slate-200 hover:bg-slate-300 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-colors"
-              >
-                Voltar à Mesa
-              </button>
+              ) : null}
             </div>
           </div>
         </div>

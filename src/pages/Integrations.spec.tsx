@@ -1,12 +1,15 @@
+// src/pages/Integrations.spec.tsx
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { Integrations } from './Integrations';
 import { expect, test, vi, beforeEach } from 'vitest';
 import { api } from '@/api/api';
+import { FALLBACK_CONNECTOR_CATALOG } from '@/types/connectors';
 
 vi.mock('@/api/api', () => ({
   api: {
     get: vi.fn(),
     post: vi.fn(),
+    patch: vi.fn(),
     delete: vi.fn(),
   },
 }));
@@ -21,35 +24,40 @@ vi.mock('@/store/authStore', () => ({
 }));
 
 const mockIntegrations = [
-  { 
-    id: 'conn_1', 
-    name: 'Salesforce Prod CRM', 
-    system_type: 'salesforce', 
+  {
+    id: 'conn_1',
+    name: 'Salesforce Prod CRM',
+    system_type: 'salesforce',
     project_id: 'project-999',
     created_at: new Date().toISOString(),
-    credentials: { instance_url: 'https://prod.salesforce.com' }
+    credentials: { instance_url: 'https://prod.salesforce.com' },
   },
-  { 
-    id: 'conn_2', 
-    name: 'Webhook Slack Alertas', 
-    system_type: 'webhook', 
+  {
+    id: 'conn_2',
+    name: 'Webhook Slack Alertas',
+    system_type: 'webhook',
     project_id: 'project-999',
     created_at: new Date().toISOString(),
-    credentials: { url: 'https://hooks.slack.com/services/abc' }
+    credentials: { url: 'https://hooks.slack.com/services/abc' },
   },
-  { 
-    id: 'conn_other_project', 
-    name: 'Outro Projeto Webhook', 
-    system_type: 'webhook', 
+  {
+    id: 'conn_other_project',
+    name: 'Outro Projeto Webhook',
+    system_type: 'webhook',
     project_id: 'project-777',
-    created_at: new Date().toISOString()
-  }
+    created_at: new Date().toISOString(),
+  },
 ];
 
 beforeEach(() => {
   mockRole = 'master_admin';
   vi.clearAllMocks();
-  vi.mocked(api.get).mockResolvedValue({ data: mockIntegrations });
+  vi.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url === '/api/v1/connectors') {
+      return { data: FALLBACK_CONNECTOR_CATALOG };
+    }
+    return { data: mockIntegrations };
+  });
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal('alert', vi.fn());
 });
@@ -57,20 +65,69 @@ beforeEach(() => {
 test('renderiza as conexões de saída e permite filtrá-las pelo projeto ativo', async () => {
   render(<Integrations />);
 
-  // Espera carregar os dados
   await waitFor(() => {
     expect(screen.getByText('Salesforce Prod CRM')).toBeInTheDocument();
   });
 
   expect(screen.getByText('Webhook Slack Alertas')).toBeInTheDocument();
-
-  // Conexões de outros projetos NÃO devem ser renderizadas
   expect(screen.queryByText('Outro Projeto Webhook')).not.toBeInTheDocument();
 });
 
+test('carrega catálogo dinâmico de conectores e exibe campos do Supabase e Slack no formulário', async () => {
+  render(<Integrations />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Nova Conexão')).toBeInTheDocument();
+  });
+
+  fireEvent.click(screen.getByText('Nova Conexão'));
+
+  expect(screen.getByText('Supabase (PostgREST)')).toBeInTheDocument();
+  expect(screen.getByText('Slack')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('Supabase (PostgREST)'));
+  expect(screen.getByLabelText(/Tabela de Destino/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/URL do Projeto Supabase/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('Slack'));
+  expect(screen.getByLabelText(/Incoming Webhook URL/i)).toBeInTheDocument();
+});
+
+test('exibe os 3 fluxos de autenticacao do Salesforce e alterna campos condicionalmente', async () => {
+  render(<Integrations />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Nova Conexão')).toBeInTheDocument();
+  });
+
+  fireEvent.click(screen.getByText('Nova Conexão'));
+  fireEvent.click(screen.getByRole('button', { name: /Salesforce CRM/i }));
+
+  const authSelect = screen.getByLabelText(/Fluxo de Autenticação/i) as HTMLSelectElement;
+  expect(authSelect.value).toBe('oauth_webflow');
+  expect(screen.getByLabelText(/Access Token/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/OAuth Refresh Token/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Usuário Salesforce/i)).not.toBeInTheDocument();
+
+  fireEvent.change(authSelect, { target: { value: 'refresh_token' } });
+  expect(screen.getByLabelText(/OAuth Refresh Token/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Access Token/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Usuário Salesforce/i)).not.toBeInTheDocument();
+
+  fireEvent.change(authSelect, { target: { value: 'username_password' } });
+  expect(screen.getByLabelText(/Usuário Salesforce/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Senha \+ Security Token/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/OAuth Refresh Token/i)).not.toBeInTheDocument();
+});
+
 test('simula o teste de handshake de uma conexão de saída', async () => {
-  vi.mocked(api.post).mockResolvedValue({ 
-    data: { success: true, message: 'Handshake verificado com sucesso!', latency_ms: 45, tested_at: new Date().toISOString() } 
+  vi.mocked(api.post).mockResolvedValue({
+    data: {
+      success: true,
+      message: 'Handshake verificado com sucesso!',
+      latency_ms: 45,
+      tested_at: new Date().toISOString(),
+    },
   });
   render(<Integrations />);
 
@@ -81,10 +138,8 @@ test('simula o teste de handshake de uma conexão de saída', async () => {
   const testButtons = screen.getAllByText('Testar Conexão');
   expect(testButtons.length).toBe(2);
 
-  // Executa teste no primeiro item
   fireEvent.click(testButtons[0]);
 
-  // Aguarda chamada real da API e abertura do modal customizado da aplicação
   await waitFor(() => {
     expect(api.post).toHaveBeenCalledWith('/api/v1/integrations/conn_1/test');
     expect(screen.getByText('Canal Conectado com Sucesso')).toBeInTheDocument();
@@ -102,7 +157,6 @@ test('permite excluir uma conexão de saída', async () => {
   const deleteButtons = screen.getAllByText('Excluir');
   fireEvent.click(deleteButtons[0]);
 
-  // Modal customizado abre -> clica em Sim, Remover
   const confirmBtn = screen.getByText('Sim, Remover');
   fireEvent.click(confirmBtn);
 
@@ -119,10 +173,7 @@ test('exibe alerta de leitura e oculta botoes de criacao/edicao/exclusao para pe
     expect(screen.getByText('Acesso de Leitura Ativo.')).toBeInTheDocument();
   });
 
-  // Não deve renderizar botão de nova conexão
   expect(screen.queryByText('Nova Conexão')).not.toBeInTheDocument();
-
-  // Não deve renderizar botões de Editar ou Excluir
   expect(screen.queryByText('Editar')).not.toBeInTheDocument();
   expect(screen.queryByText('Excluir')).not.toBeInTheDocument();
 });
