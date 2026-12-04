@@ -97,7 +97,7 @@ O arquivo [`vercel.json`](vercel.json) configura o rewrite SPA (`/(.*) -> /index
 
 ```bash
 npm run lint     # ESLint 10 (React Compiler + TypeScript)
-npm run test     # Vitest + Testing Library (21 testes / 9 arquivos)
+npm run test     # Vitest + Testing Library (27 testes / 11 arquivos)
 npm run build    # Typecheck (tsc -b) + bundle Vite de produção
 ```
 
