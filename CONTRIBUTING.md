@@ -10,21 +10,26 @@ npm ci
 npm run dev
 ```
 
-Garanta que o backend Rails esteja rodando em `http://localhost:3000` (via `docker compose -f docker-compose.dev.yml up -d`).
+Garanta que o backend Rails esteja rodando em `http://localhost:3000` (via `docker compose -f docker-compose.dev.yml up -d` no repositório `plataform-integration`).
+
+---
 
 ## Convenções de UI & Arquitetura
 
-- Siga os tokens documentados em [DESIGN.md](DESIGN.md) e [src/index.css](src/index.css).
-- Formulários de conectores devem consumir o catálogo dinâmico de `GET /api/v1/connectors` via `ConnectorForm` sem adicionar `if/switch` hardcoded por `system_type`.
-- Mantenha componentes de página isolados de contexto obrigatório de Router para facilitar testes unitários com Testing Library.
+- **Design Tokens (`DESIGN.md` / `src/index.css`):** utilize exclusivamente variáveis semânticas (`--bg-ground`, `--bg-surface`, `--border-hairline`, `--hub-*`, `--state-*`). Mantenha geometria retangular com bordas de `1px` nos dois temas (`dark` / `light`).
+- **Formulários dirigidos por schema:** novos campos ou regras condicionais de conectores devem ser consumidos por `ConnectorForm.tsx` a partir de `GET /api/v1/connectors` (`visible_when` e `options`), sem `if/switch` hardcoded por `system_type`.
+- **Variáveis de ambiente centralizadas (`src/config/env.ts`):** nunca adicione URLs `localhost` ou credenciais de teste diretamente nos componentes — use `getApiBaseUrl()` e `getDemoCredentials()`.
+- **Testabilidade:** mantenha páginas compatíveis com testes unitários isolados em Vitest + Testing Library (`MemoryRouter` e mocks de API).
+
+---
 
 ## Checklist Antes de Abrir PR
 
 ```bash
-npm run lint
-npm run test
-npm run build
+npm run lint     # ESLint 10 (0 erros / 0 avisos)
+npm run test     # Vitest (suíte completa verde)
+npm run build    # TypeScript + Vite build sem erros
 ```
 
-- Zero erros de ESLint, 100% dos testes Vitest passando e build limpo.
-- Mantenha PRs enxutos (idealmente abaixo de 400 linhas alteradas).
+- Garanta que `dist/` não contenha referências hardcoded de desenvolvimento.
+- Mantenha PRs enxutos e focados (idealmente até 400 linhas alteradas e 10 arquivos).
