@@ -68,5 +68,7 @@ test('permite atualizar manualmente a mesa de eventos', async () => {
   const refreshBtn = screen.getByRole('button', { name: /recarregar/i });
   fireEvent.click(refreshBtn);
 
-  expect(api.get).toHaveBeenCalledWith('/api/v1/events', { params: {} });
+  expect(api.get).toHaveBeenCalledWith('/api/v1/events', {
+    params: { project_id: 'project-123' },
+  });
 });

@@ -73,6 +73,7 @@ export function Events() {
       setError(null);
       try {
         const params: Record<string, string> = {};
+        if (activeProjectId) params.project_id = String(activeProjectId);
         if (statusFilter) params.status = statusFilter;
         if (typeFilter) params.event_type = typeFilter;
 
