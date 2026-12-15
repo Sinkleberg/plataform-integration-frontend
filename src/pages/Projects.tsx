@@ -9,10 +9,12 @@ import {
   Loader2,
   AlertCircle,
   Terminal,
+  Send,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { api } from '@/api/api';
 import { getApiBaseUrl } from '@/config/env';
+import { EventSimulatorModal } from '@/components/events/EventSimulatorModal';
 
 interface Project {
   id: string;
@@ -25,6 +27,7 @@ export function Projects() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const [curlProjectId, setCurlProjectId] = useState<string | null>(null);
+  const [simulatorProject, setSimulatorProject] = useState<Project | null>(null);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -213,14 +216,24 @@ export function Projects() {
 
                     <div className="flex items-center gap-2">
                       {isWritable && (
-                        <button
-                          type="button"
-                          onClick={() => setCurlProjectId(showCurl ? null : proj.id)}
-                          className="px-3 py-1.5 border border-[var(--border-hairline)] hover:border-[var(--border-strong)] font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Terminal size={12} />
-                          <span>cURL</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSimulatorProject(proj)}
+                            className="px-3 py-1.5 border border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Send size={12} />
+                            <span>Simular Evento</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCurlProjectId(showCurl ? null : proj.id)}
+                            className="px-3 py-1.5 border border-[var(--border-hairline)] hover:border-[var(--border-strong)] font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Terminal size={12} />
+                            <span>cURL</span>
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -284,7 +297,7 @@ export function Projects() {
                       {`curl -X POST ${apiBase}/api/v1/events \\
   -H "Content-Type: application/json" \\
   -H "X-API-KEY: ${isRevealed ? proj.api_key : '<SUA_API_KEY>'}" \\
-  -d '{"external_id":"evt_demo_1","event_type":"order.paid","payload":{"data":{"id":"ORD-1","status":"paid","amount":19900,"customer":{"email":"dev@acme.dev"}}}}'`}
+  -d '{"event":{"external_id":"evt_demo_1","event_type":"order.paid","payload":{"data":{"id":"ORD-1","status":"paid","amount":19900,"customer":{"email":"dev@acme.dev"}}}}}'`}
                     </pre>
                   )}
                 </div>
@@ -293,6 +306,11 @@ export function Projects() {
           })}
         </div>
       )}
+
+      <EventSimulatorModal
+        project={simulatorProject}
+        onClose={() => setSimulatorProject(null)}
+      />
     </div>
   );
 }
