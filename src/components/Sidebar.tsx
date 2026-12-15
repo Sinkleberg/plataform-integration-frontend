@@ -10,6 +10,7 @@ import {
   Info,
   LogOut,
   X,
+  KeyRound,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 
@@ -95,6 +96,18 @@ export function Sidebar({
       icon: TrendingUp,
       disabled: !activeProjectId,
     },
+    ...(user?.role === 'master_admin' || user?.role === 'admin_customer'
+      ? [
+          {
+            id: 'mcp',
+            code: '08',
+            label: 'Agentes IA (MCP)',
+            path: '/mcp-tokens',
+            icon: KeyRound,
+            disabled: false,
+          },
+        ]
+      : []),
   ];
 
   const handleSelect = (id: string) => {

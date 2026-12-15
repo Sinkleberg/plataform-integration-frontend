@@ -17,6 +17,7 @@ import { Events } from './pages/Events';
 import { Jobs } from './pages/Jobs';
 import { AuditLogs } from './pages/AuditLogs';
 import { Dashboard } from './pages/Dashboard';
+import { McpTokens } from './pages/McpTokens';
 
 const VIEW_PATHS: Record<string, string> = {
   projects: '/projects',
@@ -26,6 +27,7 @@ const VIEW_PATHS: Record<string, string> = {
   jobs: '/jobs',
   audit: '/audit',
   dashboard: '/dashboard',
+  mcp: '/mcp-tokens',
   about: '/sobre',
   admin: '/admin',
 };
@@ -38,6 +40,7 @@ const ROUTE_TITLES: Record<string, { code: string; label: string }> = {
   '/jobs': { code: 'CAT // 05', label: 'Fila de Despachos' },
   '/audit': { code: 'CAT // 06', label: 'Logs de Auditoria' },
   '/dashboard': { code: 'CAT // 07', label: 'Dashboard & Métricas' },
+  '/mcp-tokens': { code: 'CAT // 08', label: 'Agentes IA (MCP)' },
   '/sobre': { code: 'CAT // INFO', label: 'Sobre a Plataforma' },
   '/admin': { code: 'CAT // SYS', label: 'Console Master Admin' },
 };
@@ -186,6 +189,7 @@ export default function App() {
             <Route path="/jobs" element={<Jobs />} />
             <Route path="/audit" element={<AuditLogs />} />
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/mcp-tokens" element={<McpTokens />} />
             <Route path="/sobre" element={<PlatformOverviewSection />} />
             <Route path="/about" element={<Navigate to="/sobre" replace />} />
             <Route
