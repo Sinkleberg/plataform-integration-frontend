@@ -2,6 +2,7 @@
 
 > Painel web multi-tenant construído em **React 19 + TypeScript + Vite 8 + Tailwind CSS v4** para governança de projetos, **conectores dinâmicos orientados por schema**, builder de regras JSONB e observabilidade de eventos, filas Solid Queue e logs de auditoria.
 
+[![CI](https://github.com/r1cardoPereira/plataform-integration-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/r1cardoPereira/plataform-integration-frontend/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
@@ -14,6 +15,8 @@
 ---
 
 ## Tour Visual da Plataforma
+
+![Demo rápido da plataforma — 6 etapas em 17s](docs/screenshots/demo-tour.gif)
 
 ### 1. Tela Inicial (Catálogo Cromático + Pulsar Solid Queue + Sign-In)
 ![Home — Catálogo e Acesso Tenant](docs/screenshots/01-home-catalog.png)
