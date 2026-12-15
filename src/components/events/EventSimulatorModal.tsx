@@ -44,15 +44,26 @@ function statusBorderColor(kind: SubmissionFeedback['kind']): string {
 }
 
 /**
- * Modal de simulação de ingestão via X-API-KEY com validação JSON,
- * teste de idempotência (409) e acompanhamento em tempo real do worker.
+ * Wrapper que garante estado limpo a cada abertura ou troca de projeto no simulador.
  */
-export function EventSimulatorModal({
+export function EventSimulatorModal({ project, ...rest }: EventSimulatorModalProps) {
+  if (!project) return null;
+  return <EventSimulatorDialog key={project.id} project={project} {...rest} />;
+}
+
+interface EventSimulatorDialogProps {
+  project: SimulatorProject;
+  onClose: () => void;
+  onEventSent?: () => void;
+  pollIntervalMs?: number;
+}
+
+function EventSimulatorDialog({
   project,
   onClose,
   onEventSent,
   pollIntervalMs = 1200,
-}: EventSimulatorModalProps) {
+}: EventSimulatorDialogProps) {
   const [externalId, setExternalId] = useState(() => generateExternalId());
   const [eventType, setEventType] = useState(EVENT_PRESETS[0].eventType);
   const [payloadText, setPayloadText] = useState(() => JSON.stringify(EVENT_PRESETS[0].payload, null, 2));
@@ -68,8 +79,6 @@ export function EventSimulatorModal({
       seq.current += 1;
     };
   }, []);
-
-  if (!project) return null;
 
   const applyPreset = (preset: EventPreset) => {
     setEventType(preset.eventType);
