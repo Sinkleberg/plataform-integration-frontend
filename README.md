@@ -76,18 +76,27 @@ src/
 
 ## Setup Local — Passo a Passo Completo (Full-Stack)
 
-Pré-requisitos: **Docker + Docker Compose** (para o backend) e **Node.js 22+**.
+Você precisa apenas de **Git**, **Docker + Docker Compose** (para subir a API/banco) e **Node.js 22+**.
 
-### Passo 1 — Subir o Backend (`plataform-integration`)
+### Passo 1 — Subir a API Backend (`plataform-integration`)
 
 ```bash
+# 1. Clone o repositório da API e entre na pasta
 git clone https://github.com/r1cardoPereira/plataform-integration.git
 cd plataform-integration
+
+# 2. Suba PostgreSQL 16, Redis, API Rails e Solid Queue Worker (~1-2 min no 1º build)
 docker compose -f docker-compose.dev.yml up -d --build
+
+# 3. Crie o banco e popule usuário/projeto/conectores demo
 docker compose -f docker-compose.dev.yml exec web bin/rails db:prepare db:seed
 ```
 
-### Passo 2 — Subir este Frontend (`plataform-integration-frontend`)
+Confirme com `curl http://localhost:3000/up` (esperado `HTTP 200`).
+
+### Passo 2 — Configurar e subir este Painel Web
+
+Em outro terminal:
 
 ```bash
 git clone https://github.com/r1cardoPereira/plataform-integration-frontend.git
@@ -97,19 +106,29 @@ npm ci
 npm run dev
 ```
 
-*(Dica Linux)* Se atingir limite de file watchers (`EMFILE`) com `npm run dev`, rode o bundle de preview apontando para a API local:
+*(Dica no Linux)* Se `npm run dev` atingir o limite de watchers (`EMFILE: too many open files`), suba usando o bundle de preview apontando para a API local:
 
 ```bash
 VITE_API_URL=http://localhost:3000 npm run build && npx vite preview --port 3001 --strictPort
 ```
 
-Acesse `http://localhost:3001`.
+Acesse **`http://localhost:3001`**.
 
-### Passo 3 — Primeiro Teste Guiado na Interface
+### Passo 3 — Primeiro Teste Guiado na Interface (1 Minuto)
 
-1. Faça login com a conta demo **`dev@hub.dev` / `password123`** (provisionada pelo `db:seed`).
-2. Em **01 Projetos & API Keys**, clique em **Ativar Projeto** e depois em **Simular Evento** (`HTTP 202` + dispare 2x com o mesmo ID para testar `HTTP 409`).
-3. Acesse **08 Agentes IA (MCP)** (`/mcp-tokens`) para gerar um token `pi_mcp_...` e copiar o `mcpServers` JSON pronto para Claude Desktop / Cursor / Antigravity.
+1. Entre com a conta demo **`dev@hub.dev`** / senha **`password123`** (ou `admin@hub.com` para ver também o console `/admin`).
+2. Em **01 Projetos & API Keys**, clique em **Ativar Projeto** no card `E-commerce Events Hub` (isso libera os menus `02` a `07`).
+3. Clique em **Simular Evento**, escolha um preset (ex.: `Pedido Pago`) e clique em **Disparar Evento**:
+   - Na 1ª tentativa, retorna **`HTTP 202 — Aceito na fila`** e acompanha a execução do Solid Queue.
+   - Na 2ª tentativa com o mesmo `EXTERNAL ID`, retorna **`HTTP 409 — Idempotência (Duplicado)`**.
+4. Abra **08 Agentes IA (MCP)** (`/mcp-tokens`), gere um token `pi_mcp_...` escolhendo os escopos mínimos e copie o bloco `mcpServers` JSON pronto para **Claude Desktop**, **Cursor** ou **Antigravity**.
+
+> **Nota sobre URL em Produção (VPS / Vercel):** na tela **08 Agentes IA (MCP)**, a URL exibida no JSON é resolvida automaticamente por [`src/config/env.ts`](src/config/env.ts) — quando o painel estiver apontando para uma API em produção (`VITE_API_URL` ou mesmo domínio), o snippet já vem pronto com `https://sua-api.com/api/v1/mcp`.
+
+### Solução Rápida de Problemas
+
+- **Tela carrega mas login falha:** verifique se a API está respondendo em `http://localhost:3000/up` e se `VITE_API_URL=http://localhost:3000` está no `.env`.
+- **Erro de CORS em produção:** adicione a URL exata do frontend (ex.: `https://meu-hub.vercel.app`) na variável `CORS_ORIGINS` do backend.
 
 ### Variáveis de Ambiente
 
@@ -121,9 +140,12 @@ Acesse `http://localhost:3001`.
 
 ---
 
-## Deploy em Produção (Vercel)
+## Deploy em Produção (Vercel ou Mesmo Domínio)
 
-O arquivo [`vercel.json`](vercel.json) configura o rewrite SPA (`/(.*) -> /index.html`) para permitir atualização de página (`F5`) e acesso direto a qualquer rota da aplicação na CDN da Vercel.
+1. Conecte este repositório na **Vercel** (preset Vite; build `npm run build`, saída `dist`).
+2. Cadastre a variável **`VITE_API_URL`** apontando para a URL HTTPS da sua API Rails (ex.: `https://api.seu-dominio.com`).
+3. Garanta que o domínio da Vercel esteja liberado em **`CORS_ORIGINS`** e **`FRONTEND_URL`** no backend.
+4. O arquivo [`vercel.json`](vercel.json) configura o rewrite SPA (`/(.*) -> /index.html`) para permitir atualização de página (`F5`) e acesso direto a qualquer rota da aplicação sem `404`.
 
 ---
 
