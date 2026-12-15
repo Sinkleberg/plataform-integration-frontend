@@ -16,7 +16,7 @@
 
 ## Tour Visual da Plataforma
 
-![Demo rápido da plataforma — 6 etapas em 17s](docs/screenshots/demo-tour.gif)
+![Demo ao vivo da plataforma — ingestão 202/409, conectores dinâmicos e MCP Server](docs/screenshots/demo-tour.gif)
 
 ### 1. Tela Inicial (Catálogo Cromático + Pulsar Solid Queue + Sign-In)
 ![Home — Catálogo e Acesso Tenant](docs/screenshots/01-home-catalog.png)
