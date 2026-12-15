@@ -12,12 +12,14 @@ O frontend segue separação clara entre **Configuração de Ambiente**, **Camad
 graph TB
     subgraph Presentation ["Apresentação (React 19 + Tailwind CSS v4)"]
         Public["Rotas Públicas: Home (/) · Sobre (/sobre)"]
-        Workspace["Workspace Autenticado: Projects · Integrations · MappingBuilder · Events · Jobs · Audit · Dashboard · MasterAdmin"]
+        Workspace["Workspace Autenticado: Projects · Integrations · MappingBuilder · Events · Jobs · Audit · Dashboard · McpTokens · MasterAdmin"]
     end
 
-    subgraph DomainUI ["Componentes Schema-Driven"]
+    subgraph DomainUI ["Componentes Schema-Driven & Operacionais"]
         Form["ConnectorForm.tsx\n(visible_when · secret AES-256)"]
         Modal["ConnectionTestModal.tsx\n(Handshake & Latência ms)"]
+        Sim["EventSimulatorModal.tsx\n(X-API-KEY · 202 / 409)"]
+        McpBanner["McpTokenCreatedBanner.tsx\n(PAT pi_mcp_ · mcpServers JSON)"]
     end
 
     subgraph StateHTTP ["Estado Global & Cliente HTTP"]
@@ -29,10 +31,10 @@ graph TB
     Rails[("Rails 8.1 API\n/api/v1/*")]
 
     Public --> Env
-    Workspace --> Form & Modal
+    Workspace --> Form & Modal & Sim & McpBanner
     Workspace --> Store
-    Form --> API
-    Modal --> API
+    Form & Modal & McpBanner --> API
+    Sim -->|Axios X-API-KEY| Rails
     API --> Env
     API --> Store
     API -->|HTTPS JSON| Rails
@@ -58,14 +60,16 @@ Em vez de manter formulários hardcoded por conector no frontend, o `ConnectorFo
 | `/` | Pública | Tela inicial (`Home.tsx`): catálogo cromático `HUB-01..HUB-05`, PulsarCanvas, Gateway Check e Sign-In / OAuth2. |
 | `/sobre` | Pública e Autenticada | `About.tsx` / `PlatformOverviewSection.tsx`: proposta de valor (`VAL-01..VAL-04`) e pipeline operacional `01..04`. |
 | `/onboarding` | Autenticada (`onboardingRequired`) | Fluxo inicial de criação de organização pós-OAuth. |
-| `/projects` | Autenticada | Gestão de projetos de ingestão, `X-API-KEY` e gerador de `cURL`. |
+| `/projects` | Autenticada | Gestão de projetos de ingestão, `X-API-KEY`, gerador de `cURL` e `EventSimulatorModal`. |
 | `/integrations` | Projeto Ativo | Listagem, criação dinâmica (`ConnectorForm`), OAuth authorize e handshake (`ConnectionTestModal`). |
 | `/mappings` | Projeto Ativo | `MappingBuilder.tsx`: contratos de extração/transformação JSONB por `event_type`. |
-| `/events` · `/jobs` · `/audit` | Projeto Ativo | Inspeção de payloads, status Solid Queue, retry manual e trilha de auditoria. |
+| `/events` · `/jobs` · `/audit` | Projeto Ativo | Inspeção de payloads, simulador de eventos, status Solid Queue, retry manual e trilha de auditoria. |
 | `/dashboard` | Projeto Ativo | Telemetria e métricas consolidadas do projeto. |
+| `/mcp-tokens` | `admin_customer` / `master_admin` | `McpTokens.tsx` (`CAT // 08`): emissão única, escopos e revogação de tokens `pi_mcp_...` + snippets Claude/Cursor/Antigravity. |
 | `/admin` | `master_admin` | `MasterAdmin.tsx`: gestão multi-tenant de organizações e usuários. |
 
 - [`vercel.json`](vercel.json) define `{ "source": "/(.*)", "destination": "/index.html" }` para garantir que reloads (`F5`) em qualquer rota SPA funcionem em produção sem `404`.
+- O `EventSimulatorModal.tsx` usa uma instância dedicada de `axios.post` com header `X-API-KEY` (em vez da instância compartilhada `api.ts`), evitando o interceptor de auto-logout `401` durante testes de chave inválida e simulando exatamente um produtor externo.
 
 ---
 
@@ -75,8 +79,8 @@ Em vez de manter formulários hardcoded por conector no frontend, o `ConnectorFo
 graph TD
     User["Usuário Autenticado"] --> Role{"authStore.user.role"}
     Role -->|master_admin| Master["Acesso total + Console /admin + Gestão de Tenants"]
-    Role -->|admin_customer| TenantAdmin["Cria/edita Projetos, Integrações, Mapeamentos e Retry dentro do tenant"]
-    Role -->|regular| Reader["Modo leitura: oculta mutações e mantém API Keys mascaradas"]
+    Role -->|admin_customer| TenantAdmin["Projetos, Integrações, Mapeamentos, Simulador, Tokens MCP e Retry no tenant"]
+    Role -->|regular| Reader["Modo leitura: oculta mutações, Simulador, Tokens MCP e mantém API Keys mascaradas"]
 ```
 
 ---

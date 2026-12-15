@@ -34,15 +34,22 @@
 |---|---|
 | ![Builder de Mapeamentos JSONB](docs/screenshots/06-mappings-jsonb.png) | ![Dashboard e Métricas](docs/screenshots/07-dashboard-metrics.png) |
 
+### 6. Simulador de Eventos (`202` + `409` Idempotência) & Agentes IA (MCP)
+| Simulador de Eventos (`X-API-KEY`) | Agentes IA — MCP Server (`08 Agentes IA`) |
+|---|---|
+| ![Simulador de Eventos na UI](docs/screenshots/08-event-simulator-409.png) | ![Tokens MCP para Agentes IA](docs/screenshots/09-mcp-agent-tokens.png) |
+
 ---
 
 ## Destaques Técnicos
 
 - **Factory Catalog Sleeve Design System:** paleta matte carbon (`#0D0E10`) com modo claro opcional (`#F4F3EE`), bordas de `1px`, gráfico de pulso em `<canvas>` (`PulsarCanvas.tsx`) e código cromático por conector (`HUB-01`–`HUB-05`). Consulte [DESIGN.md](DESIGN.md).
+- **Simulador de Eventos na UI (`EventSimulatorModal.tsx`):** presets prontos (`order.paid`, `customer.created`, `invoice.overdue`), validação JSON, envio real via `X-API-KEY` sem abrir terminal, alerta de idempotência `HTTP 409` e polling ao vivo do Solid Queue nas telas `Projetos` e `Mesa de Eventos`.
+- **Agentes IA — MCP Server (`McpTokens.tsx`):** emissão única de tokens pessoais (`pi_mcp_...`), seleção granular de escopos (`events:read`, `events:retry`, `connectors:read`, `connectors:test`), expiração, revogação imediata e snippets prontos para **Claude Desktop**, **Cursor** e **Antigravity**.
 - **Formulários 100% dirigidos por schema (`ConnectorForm.tsx`):** consome `GET /api/v1/connectors`, renderiza selects com opções `{ value, label }`, interpreta visibilidade condicional `visible_when` (3 fluxos do Salesforce, SAP OData/RFC, Supabase Insert/Upsert) e preserva segredos mascarados (`••••••••`).
 - **Configuração sem dev hardcode (`src/config/env.ts`):** zero URL `localhost` ou credencial hardcoded no bundle de produção (`getApiBaseUrl()` + `getDemoCredentials()` opcionais via `VITE_DEMO_EMAIL` / `VITE_DEMO_PASSWORD`).
-- **Roteamento SPA pronto para Vercel (`vercel.json`):** deep links e refresh em `/sobre`, `/projects`, `/integrations`, `/mappings`, `/events`, `/jobs`, `/audit`, `/dashboard` e `/admin` funcionam nativamente.
-- **RBAC no Control Plane:** controle estrito por perfil (`master_admin`, `admin_customer`, `regular`), mascarando API keys e ocultando ações destrutivas para operadores comuns.
+- **Roteamento SPA pronto para Vercel (`vercel.json`):** deep links e refresh em `/sobre`, `/projects`, `/integrations`, `/mappings`, `/events`, `/jobs`, `/audit`, `/dashboard`, `/mcp-tokens` e `/admin` funcionam nativamente.
+- **RBAC no Control Plane:** controle estrito por perfil (`master_admin`, `admin_customer`, `regular`), mascarando API keys e ocultando ações destrutivas ou gestão MCP para operadores comuns.
 
 ---
 
@@ -53,29 +60,56 @@ src/
 ├── api/             # Cliente Axios + interceptors JWT e tratamento 401
 ├── config/          # env.ts: getApiBaseUrl() e getDemoCredentials()
 ├── components/
+│   ├── events/      # EventSimulatorModal.tsx + eventPresets.ts
 │   ├── home/        # PlatformOverviewSection.tsx (/sobre)
 │   ├── integrations/# ConnectorForm.tsx (visible_when) + ConnectionTestModal.tsx
+│   ├── mcp/         # McpTokenCreatedBanner.tsx + mcpConfigSnippet.ts
 │   ├── MappingBuilder.tsx
 │   ├── PulsarCanvas.tsx
 │   └── Sidebar.tsx
-├── pages/           # Home, About, Onboarding, Projects, Integrations, Events, Jobs, AuditLogs, Dashboard, MasterAdmin
+├── pages/           # Home, About, Onboarding, Projects, Integrations, Events, Jobs, AuditLogs, Dashboard, McpTokens, MasterAdmin
 ├── store/           # authStore (Zustand: JWT, usuário e projeto ativo)
 └── types/           # Contratos TypeScript e catálogo fallback dos conectores
 ```
 
 ---
 
-## Setup Local
+## Setup Local — Passo a Passo Completo (Full-Stack)
 
-Pré-requisitos: **Node.js 22+** e API backend `plataform-integration` em execução (`http://localhost:3000`).
+Pré-requisitos: **Docker + Docker Compose** (para o backend) e **Node.js 22+**.
+
+### Passo 1 — Subir o Backend (`plataform-integration`)
 
 ```bash
+git clone https://github.com/r1cardoPereira/plataform-integration.git
+cd plataform-integration
+docker compose -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.dev.yml exec web bin/rails db:prepare db:seed
+```
+
+### Passo 2 — Subir este Frontend (`plataform-integration-frontend`)
+
+```bash
+git clone https://github.com/r1cardoPereira/plataform-integration-frontend.git
+cd plataform-integration-frontend
 cp .env.example .env
 npm ci
 npm run dev
 ```
 
+*(Dica Linux)* Se atingir limite de file watchers (`EMFILE`) com `npm run dev`, rode o bundle de preview apontando para a API local:
+
+```bash
+VITE_API_URL=http://localhost:3000 npm run build && npx vite preview --port 3001 --strictPort
+```
+
 Acesse `http://localhost:3001`.
+
+### Passo 3 — Primeiro Teste Guiado na Interface
+
+1. Faça login com a conta demo **`dev@hub.dev` / `password123`** (provisionada pelo `db:seed`).
+2. Em **01 Projetos & API Keys**, clique em **Ativar Projeto** e depois em **Simular Evento** (`HTTP 202` + dispare 2x com o mesmo ID para testar `HTTP 409`).
+3. Acesse **08 Agentes IA (MCP)** (`/mcp-tokens`) para gerar um token `pi_mcp_...` e copiar o `mcpServers` JSON pronto para Claude Desktop / Cursor / Antigravity.
 
 ### Variáveis de Ambiente
 
@@ -97,7 +131,7 @@ O arquivo [`vercel.json`](vercel.json) configura o rewrite SPA (`/(.*) -> /index
 
 ```bash
 npm run lint     # ESLint 10 (React Compiler + TypeScript)
-npm run test     # Vitest + Testing Library (27 testes / 11 arquivos)
+npm run test     # Vitest + Testing Library (32 testes / 13 arquivos)
 npm run build    # Typecheck (tsc -b) + bundle Vite de produção
 ```
 
