@@ -10,9 +10,11 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
+  Send,
 } from 'lucide-react';
 import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
+import { EventSimulatorModal, type SimulatorProject } from '@/components/events/EventSimulatorModal';
 
 interface Job {
   id: number | string;
@@ -41,7 +43,10 @@ function statusColor(status: string): string {
 }
 
 export function Events() {
-  const { activeProjectId } = useAuthStore();
+  const { activeProjectId, user } = useAuthStore();
+  const isWritable = user?.role === 'master_admin' || user?.role === 'admin_customer';
+  const [activeProject, setActiveProject] = useState<SimulatorProject | null>(null);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [events, setEvents] = useState<EventDetail[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +136,30 @@ export function Events() {
     return () => clearTimeout(timer);
   }, [selectedEventId, fetchEventDetail]);
 
+  useEffect(() => {
+    if (!isWritable || !activeProjectId) return;
+    let active = true;
+    api
+      .get('/api/v1/projects')
+      .then((res) => {
+        if (!active) return;
+        const list: SimulatorProject[] = Array.isArray(res.data) ? res.data : [];
+        const match = list.find((p) => String(p.id) === String(activeProjectId) && !!p.api_key);
+        setActiveProject(match || null);
+      })
+      .catch(() => {
+        if (active) setActiveProject(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isWritable, activeProjectId]);
+
+  const simulatorTarget =
+    isWritable && activeProject && String(activeProject.id) === String(activeProjectId)
+      ? activeProject
+      : null;
+
   const handleRetry = async (id: number | string) => {
     setRetrying(true);
     setRetryStatus(null);
@@ -186,6 +215,17 @@ export function Events() {
             <option value={30}>Auto 30s</option>
             <option value={60}>Auto 60s</option>
           </select>
+
+          {simulatorTarget && (
+            <button
+              type="button"
+              onClick={() => setSimulatorOpen(true)}
+              className="px-3.5 py-2 border border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Send size={13} />
+              <span>Simular Evento</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -255,6 +295,16 @@ export function Events() {
           <p className="text-sm text-[var(--ink-secondary)]">
             Envie um payload para <code className="font-mono">POST /api/v1/events</code> usando a API Key do projeto ativo.
           </p>
+          {simulatorTarget && (
+            <button
+              type="button"
+              onClick={() => setSimulatorOpen(true)}
+              className="mt-2 px-4 py-2 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Send size={13} />
+              <span>Simular Evento</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -434,6 +484,12 @@ export function Events() {
           </div>
         </div>
       )}
+
+      <EventSimulatorModal
+        project={simulatorOpen ? simulatorTarget : null}
+        onClose={() => setSimulatorOpen(false)}
+        onEventSent={() => fetchEvents(true)}
+      />
     </div>
   );
 }

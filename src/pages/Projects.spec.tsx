@@ -48,6 +48,11 @@ test('renderiza projetos, revela X-API-KEY, exibe cURL e ativa projeto', async (
 
   fireEvent.click(screen.getByRole('button', { name: 'cURL' }));
   expect(screen.getByText(/POST .*\/api\/v1\/events/)).toBeInTheDocument();
+  expect(screen.getByText(/"event":\{"external_id":"evt_demo_1"/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Simular Evento/i }));
+  expect(screen.getByRole('dialog', { name: /Simulador de ingestão/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Fechar simulador/i }));
 
   fireEvent.click(screen.getByRole('button', { name: 'Ativar Projeto' }));
   expect(mockSetActiveProject).toHaveBeenCalledWith('proj-uuid-1');
@@ -63,4 +68,5 @@ test('oculta criação e cURL quando operador tem perfil regular', async () => {
 
   expect(screen.queryByRole('button', { name: /Novo Projeto/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'cURL' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Simular Evento/i })).not.toBeInTheDocument();
 });
