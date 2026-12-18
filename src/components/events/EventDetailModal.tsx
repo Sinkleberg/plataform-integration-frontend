@@ -2,63 +2,69 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, Check, CheckCircle2, Copy, Loader2, RotateCw, X } from 'lucide-react';
 import { api } from '@/api/api';
 import { eventStatusColor, type EventDetail } from '@/types/events';
+import type { EventRetryState } from './useEventRetry';
 
 interface EventDetailModalProps {
   eventId: number | string;
   isWritable: boolean;
   refreshInterval: number;
-  onRetried: () => void;
+  retry?: EventRetryState;
+  onRetry: () => void;
   onClose: () => void;
 }
 
 export function EventDetailModal({
-  eventId, isWritable, refreshInterval, onRetried, onClose,
+  eventId, isWritable, refreshInterval, retry, onRetry, onClose,
 }: EventDetailModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const request = useRef(0);
-  const retryInFlight = useRef(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [event, setEvent] = useState<EventDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [read, setRead] = useState<{ event: EventDetail; retry?: EventRetryState } | null>(null);
   const [detailError, setDetailError] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'error' | null>(null);
-  const [retrying, setRetrying] = useState(false);
-  const [retryStatus, setRetryStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const retrying = retry?.type === 'pending';
+  const confirmedRetry = retry?.type === 'success' ? retry : undefined;
+  const retryStatus = retry?.type === 'pending' ? undefined : retry;
+  // A successful POST resets these fields. Keep that result until a newer GET arrives.
+  const event = read && confirmedRetry && read.retry !== confirmedRetry
+    ? { ...read.event, status: 'PENDING', retry_count: 0, dead_lettered_at: null }
+    : read?.event;
 
   const loadDetail = useCallback(async () => {
     const id = ++request.current;
     try {
       const res = await api.get(`/api/v1/events/${eventId}`);
       if (id !== request.current) return;
-      setEvent(res.data);
+      setRead({ event: res.data, retry: confirmedRetry });
       setDetailError(false);
     } catch {
       if (id === request.current) setDetailError(true);
-    } finally {
-      if (id === request.current) setLoading(false);
     }
-  }, [eventId]);
+  }, [confirmedRetry, eventId]);
 
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    return () => {
+      clearTimeout(copyTimer.current);
+      element?.close();
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = setTimeout(() => void loadDetail(), 0);
     return () => {
       clearTimeout(timer);
       request.current += 1;
-      clearTimeout(copyTimer.current);
-      element?.close();
     };
   }, [loadDetail]);
 
   useEffect(() => {
-    if (!refreshInterval) return;
-    const timer = setInterval(() => {
-      if (!retryInFlight.current) void loadDetail();
-    }, refreshInterval * 1000);
+    if (!refreshInterval || retrying) return;
+    const timer = setInterval(() => void loadDetail(), refreshInterval * 1000);
     return () => clearInterval(timer);
-  }, [loadDetail, refreshInterval]);
+  }, [loadDetail, refreshInterval, retrying]);
 
   const close = () => {
     dialog.current?.close();
@@ -66,27 +72,6 @@ export function EventDetailModal({
   };
 
   const canRetry = isWritable && (event?.status === 'FAILED' || event?.status === 'DEAD_LETTER');
-  const handleRetry = async () => {
-    if (!canRetry || retryInFlight.current) return;
-    retryInFlight.current = true;
-    request.current += 1;
-    setRetrying(true);
-    setRetryStatus(null);
-    try {
-      const res = await api.post(`/api/v1/events/${eventId}/retry`);
-      onRetried();
-      if (!dialog.current?.open) return;
-      setRetryStatus({ type: 'success', message: res.data?.message || 'Evento enfileirado para reprocessamento.' });
-      setEvent((current) => current && { ...current, status: 'PENDING', retry_count: 0, dead_lettered_at: null });
-      await loadDetail();
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
-      setRetryStatus({ type: 'error', message: apiErr.response?.data?.error || apiErr.message || 'Falha ao reprocessar evento.' });
-    } finally {
-      retryInFlight.current = false;
-      setRetrying(false);
-    }
-  };
 
   const payload = JSON.stringify(event?.payload ?? {}, null, 2);
   const copyPayload = async () => {
@@ -122,7 +107,7 @@ export function EventDetailModal({
         </button>
       </div>
       <div className="p-5 space-y-4">
-        {loading && <div role="status" className="py-10 font-mono text-xs text-[var(--ink-secondary)]">Carregando detalhes…</div>}
+        {!event && !detailError && <div role="status" className="py-10 font-mono text-xs text-[var(--ink-secondary)]">Carregando detalhes…</div>}
         {detailError && <p role="alert" className="text-sm text-[var(--state-danger)]">Falha ao carregar os detalhes do evento.</p>}
         {retryStatus && (
           <div
@@ -162,7 +147,7 @@ export function EventDetailModal({
                 </button>
                 {canRetry && (
                   <button
-                    type="button" disabled={retrying} onClick={handleRetry}
+                    type="button" disabled={retrying} onClick={onRetry}
                     className="px-3 py-1 bg-[var(--bg-inverted)] text-[var(--ink-inverted)] disabled:opacity-50 font-mono text-[11px] uppercase inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {retrying ? <Loader2 size={12} className="animate-spin" /> : <RotateCw size={12} />}

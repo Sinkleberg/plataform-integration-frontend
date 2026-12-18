@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { Events } from './Events';
 import { expect, test, vi, beforeEach } from 'vitest';
 import { api } from '@/api/api';
@@ -96,16 +96,18 @@ const deadLetter = {
   payload: { order_id: 'WL-1002' },
 };
 
-function setupDeadLetterApi() {
+function setupDeadLetterApi(beforeRetrySettles?: Promise<void>) {
   let detail = { ...deadLetter, dead_lettered_at: deadLetter.dead_lettered_at as string | null };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
     if (url === '/api/v1/projects') return { data: [] };
     if (url === '/api/v1/events/3') return { data: detail };
+    if (url === '/api/v1/events/1') return { data: mockEvents[0] };
     const result = [...mockEvents, detail, { ...deadLetter, id: 4, project_id: 'other-project', external_id: 'evt_other_project' }];
     const { status } = config?.params as { status?: string } | undefined ?? {};
     return { data: { data: status ? result.filter((row) => row.status === status) : result } };
   });
   vi.mocked(api.post).mockImplementation(async () => {
+    if (beforeRetrySettles) await beforeRetrySettles;
     detail = { ...detail, status: 'PENDING', retry_count: 0, dead_lettered_at: null };
     return { data: { message: 'Evento enfileirado para reprocessamento.', event_id: detail.id } };
   });
@@ -186,4 +188,94 @@ test('preserva reprocessamento para FAILED e o oculta para SUCCESS', async () =>
   fireEvent.click(within(success).getByRole('button', { name: 'Inspecionar' }));
   const completed = await screen.findByRole('dialog', { name: 'evt_abc123' });
   expect(within(completed).queryByRole('button', { name: 'Reprocessar' })).not.toBeInTheDocument();
+});
+
+function defer<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((finish) => { resolve = finish; });
+  return { promise, resolve };
+}
+
+test('mantém um só reprocessamento pendente ao fechar e reabrir os detalhes', async () => {
+  const pending = defer<void>();
+  setupDeadLetterApi(pending.promise);
+  render(<Events />);
+  const initial = await inspectDeadLetter();
+  fireEvent.click(within(initial).getByRole('button', { name: 'Reprocessar' }));
+  fireEvent.click(within(initial).getByRole('button', { name: 'Fechar detalhes' }));
+
+  try {
+    const reopened = await inspectDeadLetter();
+    const retry = within(reopened).getByRole('button', { name: 'Reprocessar' });
+    fireEvent.click(retry);
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/v1/events/3/retry');
+    expect(retry).toBeDisabled();
+  } finally {
+    await act(async () => pending.resolve());
+  }
+
+  const reopened = screen.getByRole('dialog', { name: 'evt_order_dlq' });
+  await waitFor(() => {
+    expect(within(reopened).getByRole('status')).toHaveTextContent('Evento enfileirado para reprocessamento.');
+    expect(within(reopened).getByText('PENDING')).toBeInTheDocument();
+    expect(within(reopened).getByText('Novas tentativas').nextElementSibling).toHaveTextContent('0');
+    expect(within(reopened).queryByRole('button', { name: 'Reprocessar' })).not.toBeInTheDocument();
+  });
+});
+
+test('não altera o diálogo de outro evento ao concluir o reprocessamento pendente', async () => {
+  const pending = defer<void>();
+  setupDeadLetterApi(pending.promise);
+  render(<Events />);
+  const initial = await inspectDeadLetter();
+  fireEvent.click(within(initial).getByRole('button', { name: 'Reprocessar' }));
+  fireEvent.click(within(initial).getByRole('button', { name: 'Fechar detalhes' }));
+
+  try {
+    const other = screen.getByRole('row', { name: /evt_abc123/i });
+    fireEvent.click(within(other).getByRole('button', { name: 'Inspecionar' }));
+    await screen.findByRole('dialog', { name: 'evt_abc123' });
+  } finally {
+    await act(async () => pending.resolve());
+  }
+
+  const other = screen.getByRole('dialog', { name: 'evt_abc123' });
+  const updated = await screen.findByRole('row', { name: /evt_order_dlq.*PENDING/i });
+  expect(updated).toBeInTheDocument();
+  expect(within(other).getByText('SUCCESS')).toBeInTheDocument();
+  expect(within(other).queryByText('Evento enfileirado para reprocessamento.')).not.toBeInTheDocument();
+  expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/api/v1/events/1')).toHaveLength(1);
+});
+
+test('descarta a resposta antiga dos detalhes após a confirmação do reprocessamento', async () => {
+  const pending = defer<void>();
+  const oldDetail = defer<{ data: typeof deadLetter }>();
+  setupDeadLetterApi(pending.promise);
+  const apiRead = vi.mocked(api.get).getMockImplementation();
+  if (!apiRead) throw new Error('Mock de eventos ausente');
+  let reads = 0;
+  vi.mocked(api.get).mockImplementation((url, config) => {
+    if (url === '/api/v1/events/3' && ++reads === 2) return oldDetail.promise;
+    return apiRead(url, config);
+  });
+
+  render(<Events />);
+  const initial = await inspectDeadLetter();
+  fireEvent.click(within(initial).getByRole('button', { name: 'Reprocessar' }));
+  fireEvent.click(within(initial).getByRole('button', { name: 'Fechar detalhes' }));
+  const row = screen.getByRole('row', { name: /evt_order_dlq/i });
+  fireEvent.click(within(row).getByRole('button', { name: 'Inspecionar' }));
+
+  try {
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => pending.resolve());
+    const reopened = await screen.findByRole('dialog', { name: 'evt_order_dlq' });
+    expect(within(reopened).getByText('PENDING')).toBeInTheDocument();
+  } finally {
+    await act(async () => oldDetail.resolve({ data: deadLetter }));
+  }
+
+  const reopened = screen.getByRole('dialog', { name: 'evt_order_dlq' });
+  expect(within(reopened).getByText('PENDING')).toBeInTheDocument();
+  expect(within(reopened).queryByText('DEAD_LETTER')).not.toBeInTheDocument();
 });

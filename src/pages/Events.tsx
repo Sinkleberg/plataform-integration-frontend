@@ -5,6 +5,7 @@ import { api } from '@/api/api';
 import { useAuthStore } from '@/store/authStore';
 import { EventDetailModal } from '@/components/events/EventDetailModal';
 import { EventTable } from '@/components/events/EventTable';
+import { useEventRetry } from '@/components/events/useEventRetry';
 import { EventSimulatorModal, type SimulatorProject } from '@/components/events/EventSimulatorModal';
 import type { EventRecord } from '@/types/events';
 
@@ -27,6 +28,7 @@ function ProjectEvents({ activeProjectId, isWritable }: { activeProjectId: strin
   const [listRefresh, setListRefresh] = useState(0);
   const [selectedEventId, setSelectedEventId] = useState<number | string | null>(null);
   const listRequest = useRef(0);
+  const { retries, retryEvent } = useEventRetry(() => setListRefresh((version) => version + 1));
 
   const fetchEvents = useCallback(async (silent = false) => {
     const request = ++listRequest.current;
@@ -153,7 +155,8 @@ function ProjectEvents({ activeProjectId, isWritable }: { activeProjectId: strin
           eventId={selectedEventId}
           isWritable={isWritable}
           refreshInterval={refreshInterval}
-          onRetried={() => setListRefresh((version) => version + 1)}
+          retry={retries.get(String(selectedEventId))}
+          onRetry={() => void retryEvent(selectedEventId)}
           onClose={() => setSelectedEventId(null)}
         />
       )}
